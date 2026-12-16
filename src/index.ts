@@ -108,7 +108,9 @@ nx.$registerStores = function (modules: Record<string, any>) {
     if (rawName && descriptor) {
       const finalName = descriptor.name ?? rawName;
       registerModule(finalName, descriptor);
-      result[finalName] = descriptor;
+      // 返回值的 key 要和 state 里的模块名一致（注册时统一 camelize），
+      // 否则 `stores.memberProfile` 会拿不到东西。
+      result[camelize(finalName)] = descriptor;
     }
   }
   return result;

@@ -2,65 +2,76 @@
   "name": "@jswork/react-tiny-state",
   "version": "1.2.7",
   "description": "Super simple state management for React apps.",
-  "main": "dist/index.js",
-  "module": "dist/index.esm.js",
-  "typings": "dist/index.d.ts",
-  "scripts": {
-    "dev": "cd docs && yarn dev",
-    "build": "gulp",
-    "test": "jest",
-    "release": "release-it"
+  "type": "module",
+  "npmClient": "pnpm",
+  "packageManager": "pnpm@10.22.0",
+  "main": "dist/index.cjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
   },
-  "license": "MIT",
+  "files": [
+    "dist",
+    "llms.txt"
+  ],
+  "scripts": {
+    "build": "rslib",
+    "dev": "rslib --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "docs:dev": "rspress dev",
+    "docs:build": "rspress build && node scripts/stamp.mjs",
+    "docs:preview": "rspress preview",
+    "release": "release-it",
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "@jswork/next": "^1.6.3",
+    "fast-deep-equal": "^3.1.3"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
   "devDependencies": {
-    "@babel/core": "^7.21.3",
-    "@babel/preset-env": "^7.20.2",
-    "@babel/preset-typescript": "^7.21.0",
-    "@jswork/gulp-pkg-header": "^1.0.8",
-    "@jswork/gulp-registry": "^1.0.32",
-    "@jswork/next": "^1.1.11",
-    "@types/jest": "^29.5.0",
-    "@types/node": "^18.15.5",
-    "@types/react": "^18.2.15",
-    "babel-jest": "^29.5.0",
-    "del": "^6.0.0",
-    "esbuild": "^0.17.12",
-    "esbuild-node-externals": "^1.6.0",
-    "esbuild-plugin-clean": "^1.0.1",
-    "esbuild-plugin-replace": "^1.3.0",
-    "gulp": "^4.0.2",
-    "gulp-esbuild": "^0.11.1",
-    "gulp-rename": "^2.0.0",
-    "gulp-typescript": "^6.0.0-alpha.1",
-    "jest": "^29.5.0",
-    "react": "^18.2.0",
-    "typescript": "^4.9.5"
+    "@jswork/build-stamp": "^1.0.1",
+    "@jswork/react-pwa-promotion": "^1.1.1",
+    "@microsoft/api-extractor": "^7.61.1",
+    "@rsbuild/plugin-react": "^2.1.1",
+    "@rslib/core": "^1.1.2",
+    "@rspress/core": "^2.2.0",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^20.12.11",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^29.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "release-it": "^21.0.2",
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.2"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
-  "boilerplate": "generator-typescript",
   "homepage": "https://js.work",
-  "babel": {
-    "presets": [
-      [
-        "@babel/preset-env",
-        {
-          "targets": {
-            "node": "current"
-          }
-        }
-      ],
-      "@babel/preset-typescript"
-    ]
-  },
-  "dependencies": {
-    "fast-deep-equal": "^3.1.3"
-  },
+  "license": "MIT",
   "keywords": [
     "react",
-    "context",
-    "state"
+    "state",
+    "store",
+    "global",
+    "hook",
+    "rslib"
   ]
 }

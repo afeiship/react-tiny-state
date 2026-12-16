@@ -1,0 +1,44 @@
+import { HookDemo } from './_demos/hook-demo';
+
+# 组件内订阅：$use
+
+`nx.$use(path, defaultValue?)` 是唯一的 hook，内部是 `useSyncExternalStore`：
+
+```tsx
+function Counter() {
+  const count = nx.$use('counter.count');
+  return <span>{count}</span>;
+}
+```
+
+## 订阅粒度
+
+**没有粒度**：任何一个 `$set` 都会通知所有订阅者，`$use` 只是重新按自己的 path 取一次值。所以：
+
+- 同一个 path 的多个组件会一起重渲染；
+- 无关 path 变化时组件也会走一次渲染（React 会 diff，但函数体确实执行了）；
+- 没有 `selector` / `shallowEqual`，需要就自己在组件里筛。
+
+对中小型页面这套开销可以忽略；如果你有上百个订阅者又频繁写 store，改成在 `$use` 外面包一层 memo 的 selector 更划算。
+
+## 服务端渲染
+
+```tsx
+nx.$use(
+  'counter.count',
+  undefined, // 默认值
+);
+// 内部：useSyncExternalStore(subscribe, () => nx.$get(path, dv), () => dv)
+```
+
+第三个参数是 **server snapshot**，固定返回 `defaultValue`。也就是说 SSR 阶段拿到的是你传的默认值，水合后才切到真实 state——想让 SSR 输出正确值，请自己把初始值塞进 `defaultValue`。
+
+## 在线示例
+
+<HookDemo />
+
+## 注意
+
+- `$use` 里读的是 `nx.$get(path)`，所以 getter 也能订阅：`nx.$use('demoHook.total')`。
+- 组件外读值用 `nx.$get`，不要用 `$use`（hooks 只能在组件或自定义 hook 里调用）。
+- 需要在事件回调和组件之间共享写操作时，把写操作放进 action，用 `nx.$call` 调。

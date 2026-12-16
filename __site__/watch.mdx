@@ -1,0 +1,39 @@
+import { WatchDemo } from './_demos/watch-demo';
+
+# 监听：watch
+
+`watch` 是模块描述符里的一个映射：key 是**模块内相对路径**，value 是 `(newValue, oldValue) => void`。
+
+```ts
+nx.$defineStore({
+  name: 'theme',
+  state: { primary: 'green', child: { n1: { a: 123 } } },
+  watch: {
+    primary: (nv, ov) => console.log('primary', ov, '→', nv),
+    'child.n1.a': (nv, ov) => console.log('nested', ov, '→', nv),
+  },
+});
+```
+
+注册时 key 会被拼成 `theme.primary` / `theme.child.n1.a` 存进全局 watch 表，因此 `$set('theme.child.n1.a', 456)` 能精确命中嵌套监听。
+
+## 触发规则
+
+| 场景 | 是否触发 |
+| --- | --- |
+| `$set` 后该路径的值变了 | 触发，参数是 `(newValue, oldValue)` |
+| `$set` 后值**深相等** | 不触发（`fast-deep-equal` 比对） |
+| 只改了同模块的其他字段 | 不触发 |
+| 直接 `state.x = 1` 绕过 `$set` | 不触发，也不会通知组件 |
+
+一次 `$set` 会在写之前把所有 watch 的旧值先读一遍，写完后逐条比对，所以不会出现 `oldValue` 拿到中间态的情况。
+
+## 在线示例
+
+<WatchDemo />
+
+## 生命周期与陷阱
+
+- watch 是**全局注册**的：组件卸载不会注销，只有 `nx.$resetStore()` 会清空 watch 表。
+- `$resetStore()` 清空 state 和 watch，但**不清空 getters / actions 注册表**；重置后想继续用某个模块，重新 `$defineStore({ name, ... })` 一次即可（重复注册会用初始值覆盖 state）。
+- watch 回调在 `$set` 的同步栈里执行，回调里再 `$set` 会造成递归调用，需要自己加守卫。

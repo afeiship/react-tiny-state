@@ -1,0 +1,10 @@
+[
+  "index",
+  "store-modules",
+  "get-set",
+  "getters",
+  "actions",
+  "watch",
+  "use-hook",
+  "api"
+]

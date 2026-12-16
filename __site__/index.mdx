@@ -1,0 +1,68 @@
+import { CounterDemo } from './_demos/counter-demo';
+
+# react-tiny-state
+
+> 全局单例 store + `useSyncExternalStore`。没有 Provider，没有 Context，没有 reducer 模板。
+
+状态放在模块作用域的单例里，组件用 `nx.$use(path)` 订阅，React 之外用 `nx.$get / $set / $call` 读写。**同一份 state，谁读谁订阅，改一次所有读者一起更新。**
+
+## 安装
+
+```shell
+pnpm add @jswork/react-tiny-state @jswork/next
+```
+
+`react` / `react-dom`（v18+）是 peer dependencies，`@jswork/next` 提供全局 `nx` 宿主。
+
+## 三步上手
+
+```ts
+// 1. 定义模块（一个文件一个模块）
+import '@jswork/react-tiny-state';
+
+export default nx.$defineStore({
+  name: 'counter',
+  state: { count: 0 },
+  getters: { double: (state) => state.count * 2 },
+  actions: {
+    inc(state) {
+      nx.$set('counter.count', state.count + 1);
+    },
+  },
+});
+```
+
+```ts
+// 2. 汇总注册
+import '@jswork/next';
+import '@jswork/react-tiny-state';
+
+export const stores = nx.$registerStores(
+  import.meta.glob('./modules/*.ts', { eager: true, import: 'default' })
+);
+```
+
+```tsx
+// 3. 组件里订阅
+function Counter() {
+  const count = nx.$use('counter.count');
+  return <button onClick={() => nx.$call('counter.inc')}>{count}</button>;
+}
+```
+
+## 在线示例
+
+<CounterDemo />
+
+## 它是什么 / 不是什么
+
+| 是 | 不是 |
+| --- | --- |
+| 一个模块作用域的全局单例，配 `useSyncExternalStore` 订阅 | Redux / Zustand 那样的可多实例 store |
+| 模块 = `state` + `getters` + `actions` + `watch` 四件套 | 中间件、插件、time-travel 调试 |
+| 路径式读写：`nx.$set('user.profile.addr.city', '武汉')` | 只能整对象替换的 reducer |
+| 适合中小型后台、H5、工具站 | 需要 SSR 请求隔离的多租户场景（全局单例是进程级的） |
+
+因为 store 是**全局单例**，服务端渲染时它会在请求之间共享；这个库默认按纯浏览器场景设计。
+
+接下来：[定义与注册模块](/store-modules) → [路径读写](/get-set) → [getter](/getters) → [action](/actions) → [watch](/watch) → [组件内订阅](/use-hook)。

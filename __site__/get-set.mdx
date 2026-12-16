@@ -1,0 +1,51 @@
+import { NestedDemo } from './_demos/nested-demo';
+
+# 路径读写：$get / $set
+
+模块内所有数据都在一个对象树里，读写用 `.` 分隔的路径寻址。
+
+## $get
+
+```ts
+nx.$get();                       // 整个 store（所有模块的 state）
+nx.$get('counter');              // 某个模块的 state
+nx.$get('counter.count');        // 具体字段
+nx.$get('user.profile.addr.city');// 多级嵌套
+nx.$get('counter.nope', 0);      // 读不到时用默认值兜底
+```
+
+一个特殊行为：**路径第二段命中 getter 时，返回 getter 的计算结果**。
+
+```ts
+// 模块 user 有 getters: { isLogin: (state) => !!state.profile?.login }
+nx.$get('user.isLogin');  // 走 getter
+nx.$get('user.profile');  // 走普通取值
+```
+
+也就是说 `$get('模块.字段')` 的值可能来自 state，也可能来自 getter，调用方不需要区分。
+
+## $set
+
+```ts
+nx.$set('counter.count', 1);
+nx.$set('user.profile.addr.city', '武汉'); // 中间层不存在会自动建
+nx.$set('theme.child.n1', { a: 456 });     // 也可以整个对象替换
+```
+
+一次 `$set` 做三件事，顺序固定：
+
+1. 先把所有 watch 的旧值取出来（每条 watch 一次 `$get`）；
+2. 用 `nx.set` 写进 state 树；
+3. 逐条比对 watch 的新旧值（`fast-deep-equal`），变了就回调，最后 `notify()` 通知所有订阅组件。
+
+所以 watch 的回调能拿到准确的 `newValue / oldValue`，而组件重渲染是「一次 `$set` 一次通知」，不会因为多个字段变更多次渲染。
+
+## 在线示例
+
+<NestedDemo />
+
+## 注意
+
+- `$set` 不做不可变更新，它**直接改** state 对象树；想拿到新对象就自己展开。
+- 深比较只在 watch 上用，`$use` 的订阅是「有变更就通知」，不比较快照是否相等。
+- 路径里的数组下标不支持 `a[0]` 这种写法，要写成 `a.0.b`。

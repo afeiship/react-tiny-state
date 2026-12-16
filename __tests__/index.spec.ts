@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, type Mock, vi } from 'vitest';
 import '@jswork/next';
 import '../src';
 import { camelize, resolveModuleNameFromPath } from '../src/utils';
@@ -14,7 +15,7 @@ describe('api.basic', () => {
 
   test('exposes all global apis', () => {
     ['$defineStore', '$registerStores', '$get', '$set', '$call', '$use', '$resetStore'].forEach((key) => {
-      expect(typeof fn[key]).toBe('function');
+      expect(typeof (fn as any)[key]).toBe('function');
     });
   });
 });
@@ -30,7 +31,7 @@ describe('api.$registerStores', () => {
     };
     const res = fn.$registerStores(modules);
 
-    expect(Object.keys(res)).toEqual(['theme', 'user-profile', 'counter']);
+    expect(Object.keys(res)).toEqual(['theme', 'userProfile', 'counter']);
     expect(fn.$get('theme.primary')).toBe('blue');
     expect(fn.$get('userProfile.name')).toBe('aric');
     expect(fn.$get('counter.count')).toBe(1);
@@ -44,8 +45,10 @@ describe('api.$registerStores', () => {
     };
     const res = fn.$registerStores(modules);
 
-    expect(Object.keys(res)).toEqual(['member-profile', 'member-orders', 'member-account-security']);
+    expect(Object.keys(res)).toEqual(['memberProfile', 'memberOrders', 'memberAccountSecurity']);
     expect(fn.$get('memberProfile.nickname')).toBe('tom');
+    // 返回值可以直接当索引：key 与 state 里的模块名一致（都是驼峰）
+    expect(Object.keys(res).every((name) => fn.$get(name) !== undefined)).toBe(true);
     expect(fn.$get('memberOrders.total')).toBe(5);
     expect(fn.$get('memberAccountSecurity.twoFactor')).toBe(true);
   });
@@ -157,13 +160,13 @@ describe('api.getter', () => {
 });
 
 describe('api.watch', () => {
-  let flatCb: jest.Mock;
-  let nestedCb: jest.Mock;
+  let flatCb: Mock;
+  let nestedCb: Mock;
 
   beforeEach(() => {
     fn.$resetStore();
-    flatCb = jest.fn();
-    nestedCb = jest.fn();
+    flatCb = vi.fn();
+    nestedCb = vi.fn();
     fn.$defineStore(
       {
         state: { primary: 'green', child: { n1: { a: 123 } } },
@@ -248,7 +251,7 @@ describe('api.$resetStore', () => {
   });
 
   test('clears watch registrations', () => {
-    const cb = jest.fn();
+    const cb = vi.fn();
     fn.$defineStore({ state: { primary: 'green' }, watch: { primary: cb } }, 'theme');
     fn.$resetStore();
 

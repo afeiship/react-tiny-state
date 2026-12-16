@@ -1,0 +1,58 @@
+# API
+
+所有方法都挂在全局 `nx` 上（来自 `@jswork/next`），导入本包是一次副作用导入。
+
+## 全局方法
+
+| 方法 | 签名 | 说明 |
+| --- | --- | --- |
+| `nx.$defineStore` | `(descriptor, autoName?) => descriptor` | 定义模块；`descriptor.name` 或 `autoName` 存在时立即注册 |
+| `nx.$registerStores` | `(modules) => Record<string, descriptor>` | 批量注册 glob 映射，返回按模块名索引的描述符 |
+| `nx.$get` | `(path?, defaultValue?) => any` | 不传 path 返回整个 store；第二段命中 getter 时返回计算值 |
+| `nx.$set` | `(path, value) => void` | 写值，触发 watch 与订阅通知 |
+| `nx.$call` | `(path, ...args) => any` | 调 action，`path` 形如 `模块.方法` |
+| `nx.$use` | `(path, defaultValue?) => any` | React hook，订阅路径值 |
+| `nx.$resetStore` | `() => void` | 清空 state 与 watch 表，getters / actions 注册表保留 |
+
+## 模块描述符
+
+```ts
+type StoreModuleDef<S = any, G = any, A = any> = {
+  /** 模块名，优先级最高；不写则由 $registerStores 从路径推断 */
+  name?: string;
+  /** 初始 state，或返回初始 state 的函数（注册时 structuredClone） */
+  state: S | (() => S);
+  /** 计算属性：(modState) => any，不缓存 */
+  getters?: G;
+  /** 动作：(state, getters, ...args) => any，this 指向 state */
+  actions?: A;
+  /** 监听：相对路径 -> (newValue, oldValue) => void */
+  watch?: Record<string, Watcher>;
+};
+
+type Watcher = (newValue: any, oldValue: any) => void;
+type ActionFn = (inState: any, inGetters: any, ...args: any[]) => Promise<any> | any;
+type GetterFn = (inState: any) => any;
+```
+
+## 导出
+
+```ts
+export type { StoreModuleDef, Watcher, ActionFn, GetterFn };
+```
+
+只有类型导出，**没有运行时导出、没有默认导出**——所有能力都通过 `nx` 全局访问。
+
+## 工具函数（未导出）
+
+`camelize` / `resolveModuleNameFromPath` 只在包内部用（`src/utils.ts`），没有从入口导出；需要同样的命名规则，直接把这两个函数抄进你的构建脚本。
+
+## 产物
+
+| 文件 | 说明 |
+| --- | --- |
+| `dist/index.mjs` | ESM |
+| `dist/index.cjs` | CJS（包是 `type: module`，所以必须 `.cjs` 后缀） |
+| `dist/index.d.ts` | 单文件声明（api-extractor 打包） |
+
+`react` / `react-dom` / `@jswork/next` 都不打进产物，由使用方提供。

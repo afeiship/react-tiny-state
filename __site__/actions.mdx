@@ -1,0 +1,60 @@
+import { ActionDemo } from './_demos/action-demo';
+
+# 动作：actions 与 $call
+
+action 是模块上的普通函数，用 `$call('模块.方法', ...args)` 调用。
+
+```ts
+nx.$defineStore({
+  name: 'user',
+  state: { loading: false, profile: null },
+  getters: { isLogin: (state) => !!state.profile },
+  actions: {
+    async profile(state, getters, username) {
+      nx.$set('user.loading', true);
+      try {
+        const res = await fetch(`https://api.github.com/users/${username}`).then((r) => r.json());
+        nx.$set('user.profile', res);
+      } finally {
+        nx.$set('user.loading', false);
+      }
+    },
+  },
+});
+```
+
+```ts
+await nx.$call('user.profile', 'afei');   // 返回值就是 action 的返回值
+```
+
+## 参数契约
+
+`$call` 内部是这样调的：
+
+```ts
+fn.call(modState, modState, getters, ...args);
+//       this     第 1 个参数（state）  第 2 个  ...你自己的参数
+```
+
+| 位置 | 拿到什么 | 用途 |
+| --- | --- | --- |
+| `this` | 模块 state | 你会写 `this.count` 时才用，一般不用 |
+| 第 1 个参数 | 模块 state | 读当前值 |
+| 第 2 个参数 | getter 代理对象 | 读计算属性 |
+| 第 3 个起 | `$call` 传进来的参数 | 业务入参 |
+
+调用不存在的 action 会抛 `action not found: 模块.方法`，不会静默失败。
+
+## 异步与并发
+
+库本身不管并发：没有请求队列、没有取消、没有 `latest` 语义。要防抖 / 防重复提交，自己在 state 上挂一个 `loading` 判断即可——示例里的按钮就是这么做的。
+
+## 在线示例
+
+<ActionDemo />
+
+## 注意
+
+- action 里**必须**用 `nx.$set` 写值，直接 `state.x = 1` 不会触发 watch 和订阅通知。
+- action 可以返回 `Promise`，`$call` 会把它原样返回，调用方自己 `await`。
+- 同一个 action 并发调用两次，两次都会执行完；后完成的会覆盖先完成的写入结果。

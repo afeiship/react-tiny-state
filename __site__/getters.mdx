@@ -1,0 +1,50 @@
+# 计算属性：getters
+
+getter 是**函数**，签名为 `(modState) => any`，不缓存结果，每次读都重新算。
+
+```ts
+nx.$defineStore({
+  name: 'user',
+  state: { profile: null, session: null },
+  getters: {
+    isLogin: (state) => !!state.profile?.login,
+    displayName: (state) => state.profile?.name ?? '游客',
+  },
+});
+```
+
+三种读法：
+
+```ts
+nx.$get('user.isLogin');        // 全局读，直接在 action / 事件回调里用
+nx.$use('user.isLogin');        // 组件里订阅，值变就重渲染
+nx.$call('user.someAction');    // action 内部第二个参数就是 getter 代理
+```
+
+## action 里怎么用 getter
+
+```ts
+actions: {
+  async refresh(state, getters) {
+    // getters.isLogin 是按需计算的属性，不是快照
+    if (!getters.isLogin) return;
+    const profile = await fetchProfile(state.session);
+    nx.$set('user.profile', profile);
+  },
+}
+```
+
+## 和 Vue 的 computed 差别在哪
+
+| | Vue `computed` | 本库 `getters` |
+| --- | --- | --- |
+| 是否缓存 | 缓存，依赖不变不重算 | **不缓存**，每次读都算 |
+| 依赖追踪 | 精确到响应式字段 | 无，靠 `$set` 后的全局通知 |
+| 订阅方式 | 模板自动依赖收集 | `nx.$use('模块.getter')` 手动订阅 |
+
+不缓存换来的是实现只有几行；如果 getter 里有重计算（排序大数组），自己在模块外做一层 memo。
+
+## 注意
+
+- getter 名不要和方法名撞：路径第二段命中 getter 时会**优先**走 getter，`$get('user.profile')` 在存在同名 getter 时返回的是计算结果。
+- 注册表里的 getters 在 `$resetStore()` 之后**仍然保留**，但 state 已经清空，此时读 getter 会拿到 `undefined` 入参——重置后请重新 `$defineStore` 注册模块。

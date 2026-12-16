@@ -1,4 +1,8 @@
 .demo-stage {
+  display: flex;
+  flex-direction: column;
+  /* 统一竖向节奏：卡片、按钮行、值面板之间都留同样的空隙，避免挤在一起 */
+  gap: 12px;
   margin: 20px 0;
   padding: 16px;
   border: 1px solid var(--rp-c-divider, #e5e7eb);
@@ -15,7 +19,7 @@
 }
 
 .demo-hint {
-  margin-top: 12px;
+  margin-top: 0;
   color: var(--rp-c-text-2, #6b7280);
   font-size: 13px;
   line-height: 1.6;
@@ -26,7 +30,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
 }
 
 /* ---------- 原生控件，不引 UI 库 ---------- */
@@ -113,7 +116,7 @@
 
 .demo-log {
   max-height: 180px;
-  margin-top: 12px;
+  margin-top: 0;
   padding: 8px 12px;
   overflow-y: auto;
   border: 1px dashed var(--rp-c-divider, #e5e7eb);
@@ -133,7 +136,7 @@
 }
 
 .demo-value {
-  margin-top: 12px;
+  margin-top: 0;
   border: 1px dashed var(--rp-c-divider, #e5e7eb);
   border-radius: 8px;
   background: var(--rp-c-bg, #fff);

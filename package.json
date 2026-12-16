@@ -1,6 +1,6 @@
 {
   "name": "@jswork/react-tiny-state",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Super simple state management for React apps.",
   "type": "module",
   "npmClient": "pnpm",

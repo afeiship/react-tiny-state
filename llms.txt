@@ -76,5 +76,5 @@ function Counter() {
 
 - [package.json](package.json): 元信息与脚本
 - [rslib.config.ts](rslib.config.ts): 构建配置
-- [rspress.config.ts](rspress.config.ts): 文档站配置（`root` 指向 `__site__/`）
+- [rspress.config.ts](rspress.config.ts): 文档站配置（`root` 指向 `__sites__/`）
 - [LICENSE.txt](LICENSE.txt): MIT

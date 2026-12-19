@@ -3,8 +3,8 @@ import { defineConfig } from '@rspress/core';
 
 const PKG_NAME = '@jswork/react-tiny-state';
 const BASE = process.env.DOC_BASE || '/';
-// 配置文件在仓库根，文档源（mdx / 静态资源 / PWA 组件）仍在 __site__/
-const SITE_ROOT = path.join(__dirname, '__site__');
+// 配置文件在仓库根，文档源（mdx / 静态资源 / PWA 组件）仍在 __sites__/
+const SITE_ROOT = path.join(__dirname, '__sites__');
 
 export default defineConfig({
   root: SITE_ROOT,

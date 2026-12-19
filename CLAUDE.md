@@ -54,11 +54,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 文档站与 PWA
 
-- `rspress.config.ts` 在仓库根，`root` 指向 `__site__/`；`alias['@jswork/react-tiny-state']` 精确指向 `src/index.ts`
-- 页面顺序由 `__site__/_meta.json` 控制；`README.md`、`llms.txt` 与 `__site__/*.mdx` 必须与真实导出一致
-- demo 放在 `__site__/_demos/`，全部经 `Stage` 包裹：Rspress 走 SSG，`$use` 在服务端不能执行，**读 store 的组件必须放在 `Stage` 的 children 里**
+- `rspress.config.ts` 在仓库根，`root` 指向 `__sites__/`；`alias['@jswork/react-tiny-state']` 精确指向 `src/index.ts`
+- 页面顺序由 `__sites__/_meta.json` 控制；`README.md`、`llms.txt` 与 `__sites__/*.mdx` 必须与真实导出一致
+- demo 放在 `__sites__/_demos/`，全部经 `Stage` 包裹：Rspress 走 SSG，`$use` 在服务端不能执行，**读 store 的组件必须放在 `Stage` 的 children 里**
 - demo 模块名统一 `demoXxx`，避免和文档示例里的模块名冲突；不要用 `$resetStore()` 做「重置」按钮（会把整站其他 demo 一起清掉）
-- `__site__/public/sw.js` + `_pwa-update.tsx` 提供 PWA 更新提示；SW 不调 `skipWaiting()`
+- `__sites__/public/sw.js` + `_pwa-update.tsx` 提供 PWA 更新提示；SW 不调 `skipWaiting()`
 - GitHub Actions 用官方 Pages artifact 部署（`DOC_BASE=/react-tiny-state/`，触发分支是 `master`）
 
 ## 约定

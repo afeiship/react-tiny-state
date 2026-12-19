@@ -13,7 +13,7 @@
 
 - 构建：gulp/esbuild/babel → **rslib**，产 `dist/index.{mjs,cjs,d.ts}`
 - 测试：Jest → **vitest**（jsdom + Testing Library），迁移现有 29 条用例并补 `$use` 订阅用例
-- 文档：新增 `__site__/` Rspress v2 站（8 页）+ 6 个可交互 demo + PWA 更新提示
+- 文档：新增 `__sites__/` Rspress v2 站（8 页）+ 6 个可交互 demo + PWA 更新提示
 - 部署：GitHub Actions（官方 Pages artifact）发布到 `https://afeiship.github.io/react-tiny-state/`
 - 运行时行为：**保持 API 不变**，只修 `$registerStores` 返回 key 未 camelize 的不一致
 
@@ -28,7 +28,7 @@
 ```
 src/                 # index.ts / types.ts / utils.ts（不变）
 __tests__/           # index.spec.ts（迁移）+ use-hook.spec.tsx（新增）
-__site__/            # Rspress 文档源：8 页 mdx + _demos/ + public/（PWA）+ _pwa-update.tsx
+__sites__/            # Rspress 文档源：8 页 mdx + _demos/ + public/（PWA）+ _pwa-update.tsx
 scripts/stamp.mjs    # 给 doc_build/sw.js 写构建指纹
 .github/workflows/deploy-docs.yml
 rslib.config.ts / rspress.config.ts / vitest.config.mts / vitest.setup.ts

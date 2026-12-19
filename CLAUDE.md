@@ -41,6 +41,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 产物：`index.mjs` / `index.cjs` / `index.d.ts`（api-extractor 压成单文件，`tsconfig.build.json` 限定范围）
 - 包是 `"type": "module"`，**CJS 必须用 `.cjs` 后缀**
 - `dts` 只开在 esm 项（两个 format 并发写同一批声明会打架）
+- **`declare global` 必须用 dts footer 回填**：api-extractor 打包单文件时会丢掉 `src/index.ts` 里的 `interface NxStatic` 增强，`footer.dts` 从源码正则截取该块追加到产物尾部；改 `src/index.ts` 里的全局声明时 footer 会自动跟随，不要另写一份
 - banner 由 `package.json` 生成
 - `@jswork/next` / `fast-deep-equal` / `react*` 一律 external，不打进产物
 

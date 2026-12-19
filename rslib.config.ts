@@ -14,6 +14,15 @@ const BANNER = [
   ' */',
 ].join('\n');
 
+// api-extractor 打包单文件 d.ts 时会丢掉 src/index.ts 里的 `declare global` 类型增强，
+// 这里直接从源码里截取该块作为 dts footer 追加回产物，避免维护第二份定义。
+const SRC = readFileSync(path.join(process.cwd(), 'src/index.ts'), 'utf8');
+const DTS_FOOTER = SRC.match(/declare global \{\n[\s\S]*?\n\}/)?.[0];
+
+if (!DTS_FOOTER) {
+  throw new Error('rslib: `declare global` block not found in src/index.ts');
+}
+
 export default defineConfig({
   source: {
     entry: {
@@ -21,6 +30,7 @@ export default defineConfig({
     },
   },
   banner: { js: BANNER, dts: BANNER },
+  footer: { dts: DTS_FOOTER },
   output: {
     // 浏览器库：react / react-dom 由 peerDependencies、@jswork/next 由 dependencies 自动 external
     target: 'web',

@@ -1,5 +1,8 @@
 export type Watcher = (newValue: any, oldValue: any) => void;
+
+/** @deprecated v2 legacy action signature, kept only for the compat entry typing */
 export type ActionFn = (inState: any, inGetters: any, ...args: any[]) => Promise<any> | any;
+/** @deprecated v2 legacy getter signature, kept only for the compat entry typing */
 export type GetterFn = (inState: any) => any;
 
 export type GetterHelper = {

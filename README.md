@@ -15,7 +15,7 @@
 - 模块化：每个模块 = `state` / `getters` / `actions` / `watch`。
 - 路径式读写：`nx.$get('user.profile.login')` / `nx.$set('theme.primary', 'red')`。
 - 全局注册：`nx.$registerStores(import.meta.glob(...))` 按文件路径自动命名（`member/profile.ts` → `memberProfile`）。
-- 副作用导入：能力挂在全局 `nx`（来自 `@jswork/next`）上，包本身没有运行时导出。
+- 全局 API：能力挂在全局 `nx`（来自 `@jswork/next`）上；包另外导出一个可选的 `useStore` hook（带 selector），不需要它时按旧写法用 `nx.$use` 即可。
 
 ## installation
 ```shell
@@ -111,7 +111,7 @@ function UserCard() {
 
 ## api
 
-导入本包是**副作用导入**：把 `$` 前缀方法挂到全局 `nx` 上，同时导出相关类型（`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`）。没有运行时导出、没有默认导出。
+导入本包会把 `$` 前缀方法挂到全局 `nx` 上（副作用导入），同时导出类型（`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`）与一个可选的 `useStore` hook。主用法仍是 `nx.*`。
 
 ```ts
 import '@jswork/next';

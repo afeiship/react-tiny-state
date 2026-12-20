@@ -1,6 +1,6 @@
 # API
 
-所有方法都挂在全局 `nx` 上（来自 `@jswork/next`），导入本包是一次副作用导入。
+所有方法都挂在全局 `nx` 上（来自 `@jswork/next`），导入本包即生效。
 
 ## 全局方法
 
@@ -41,7 +41,15 @@ type GetterFn = (inState: any) => any;
 export type { StoreModuleDef, Watcher, ActionFn, GetterFn };
 ```
 
-只有类型导出，**没有运行时导出、没有默认导出**——所有能力都通过 `nx` 全局访问。
+除了类型导出，包还导出一个可选的 hook 与几个底层工具；主用法仍然是全局 `nx`。
+
+| 可选导出 | 说明 |
+| --- | --- |
+| `useStore(store, selector?, isEqual?)` | 带 selector 的订阅 hook；不传 selector 等价于订阅整个模块 |
+| `defineStore(def)` | 返回 store handle（`$defineStore` 内部用的就是它） |
+| `batch(fn)` | 跨模块合并通知（只合并同步段） |
+| `dispatch('模块.方法', args[])` | 跨模块调用 action |
+| `registry` | `Map<模块名, store>`，只读用途 |
 
 ## 工具函数（未导出）
 

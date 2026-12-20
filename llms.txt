@@ -4,7 +4,7 @@
 
 ## Overview
 
-`@jswork/react-tiny-state` 把 `$` 前缀的全局 API 挂到 `@jswork/next` 的全局 `nx` 上，包本身**没有运行时导出、没有默认导出**，导入即副作用注册。store 是模块作用域的单例，组件用 `nx.$use(path)` 订阅，React 之外用 `nx.$get / $set / $call` 读写。
+`@jswork/react-tiny-state` 把 `$` 前缀的全局 API 挂到 `@jswork/next` 的全局 `nx` 上（`import` 即生效）。store 是模块作用域的单例，组件用 `nx.$use(path)` 订阅，React 之外用 `nx.$get / $set / $call` 读写。包另外导出一个可选的 `useStore(store, selector?)` hook。
 
 - peer dependencies：`react` / `react-dom`（v18+）
 - 运行时依赖：`@jswork/next`（全局 `nx` 宿主）、`fast-deep-equal`（watch 比对）
@@ -58,6 +58,8 @@ function Counter() {
 | `nx.$resetStore` | `() => void` | 清空全部模块与 watch 表；需要重新注册 |
 
 类型导出：`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`。
+
+可选运行时导出（主用法仍是 `nx.*`）：`useStore(store, selector?, isEqual?)`、`defineStore(def)`、`batch(fn)`、`dispatch(path, args)`、`registry`。
 
 ## Source
 

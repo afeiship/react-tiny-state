@@ -5,12 +5,22 @@ import type { StoreDef } from './types';
 export type Listener = () => void;
 
 type WatchEntry = { path: string[]; cb: (nv: any, ov: any) => void };
+type GetterEntry = { value: any; version: number; deps: Map<Store, number> };
 
 export const registry = new Map<string, Store>();
 
 let batchDepth = 0;
 let flushing = false;
 const dirty = new Set<Store>();
+
+function recordDep(reader: Store | undefined, target: Store): void {
+  if (reader?.computing) reader.computing.deps.set(target, target.version);
+}
+
+function depsValid(entry: GetterEntry): boolean {
+  for (const [s, v] of entry.deps) if (s.version !== v) return false;
+  return true;
+}
 
 export function maybeDrain(): void {
   if (batchDepth > 0 || flushing || dirty.size === 0) return;
@@ -45,6 +55,10 @@ export class Store<S extends object = any> {
   private listeners = new Set<Listener>();
   private pendingBefore: S | null = null;
   private pendingKeys = new Set<string>();
+  getterCache = new Map<string, GetterEntry>();
+  computing: GetterEntry | null = null;
+  private computingNames = new Set<string>();
+  private getterObj: Record<string, any> | null = null;
 
   constructor(def: StoreDef<S>) {
     this.def = def;
@@ -75,6 +89,64 @@ export class Store<S extends object = any> {
       this.listeners.delete(l);
     };
   };
+
+  get(name: string): any {
+    return this.readGetter(name);
+  }
+
+  hasGetter(name: string): boolean {
+    return Object.prototype.hasOwnProperty.call(this.def.getters ?? {}, name);
+  }
+
+  readGetter(name: string, reader?: Store): any {
+    if (this.computingNames.has(name)) throw new Error(`circular getter: ${name}`);
+    const hit = this.getterCache.get(name);
+    if (hit && hit.version === this.version && depsValid(hit)) {
+      recordDep(reader, this);
+      return hit.value;
+    }
+    const entry: GetterEntry = { value: undefined, version: this.version, deps: new Map() };
+    this.getterCache.set(name, entry);
+    this.computingNames.add(name);
+    const prev = this.computing;
+    this.computing = entry;
+    try {
+      entry.value = (this.def.getters as any)?.[name]?.(this.state, this.helper());
+    } finally {
+      this.computing = prev;
+      this.computingNames.delete(name);
+    }
+    recordDep(reader, this);
+    return entry.value;
+  }
+
+  helper(): { get(name: string): any; of(mod: string): { state(): any; get(name: string): any } } {
+    return {
+      get: (name: string) => this.readGetter(name),
+      of: (mod: string) => {
+        const other = registry.get(mod);
+        if (!other) throw new Error(`unknown store: ${mod}`);
+        return {
+          state: () => {
+            recordDep(this, other);
+            return other.state;
+          },
+          get: (name: string) => other.readGetter(name, this),
+        };
+      },
+    };
+  }
+
+  getterView(): Record<string, any> {
+    if (!this.getterObj) {
+      const o: Record<string, any> = {};
+      for (const k of Object.keys(this.def.getters ?? {})) {
+        Object.defineProperty(o, k, { enumerable: true, get: () => this.readGetter(k) });
+      }
+      this.getterObj = o;
+    }
+    return this.getterObj;
+  }
 
   flush(): void {
     const before = (this.pendingBefore ?? this.state) as S;

@@ -1,0 +1,179 @@
+import { PluginInjectDemo } from './_demos/plugin-inject-demo';
+
+# 工程化：Vite 零配置注册
+
+前面几页的手动注册要维护两个地方：`stores/index.ts` 里的 `import.meta.glob`，和入口文件里那句副作用导入。配套插件 `@jswork/vite-plugin-tiny-state` 把这两步搬到构建期——**文件放进目录就等于注册好了**。
+
+## 插件做了三件事
+
+| 动作 | 实现 |
+| --- | --- |
+| 生成虚拟模块 `virtual:tiny-state` | `load` 钩子返回一段代码：`import.meta.glob(你的 pattern)` → `nx.$registerStores()` |
+| 往入口注入导入 | `transform` 钩子把 `import 'virtual:tiny-state'` 和 `import '@jswork/react-tiny-state'` 插到 `src/main.tsx` 顶部 |
+| 新增文件即生效 | glob 是 Vite 原生能力，`src/stores/` 下加文件不需要改任何代码 |
+
+## 安装与配置
+
+```shell
+pnpm add -D @jswork/vite-plugin-tiny-state
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import vitePluginTinyState from '@jswork/vite-plugin-tiny-state';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    vitePluginTinyState(), // 全默认：扫 src/stores/**/*.ts，注入 src/main.tsx
+  ],
+});
+```
+
+`@jswork/next` 是插件的 peer dependency，应用里本来就要装。
+
+## 目录约定
+
+默认扫 `src/stores/**/*.ts`（根路径写法，只匹配 `.ts`）：
+
+```
+src/
+├─ main.tsx
+└─ stores/
+   ├─ counter.ts            → counter
+   ├─ member/
+   │  ├─ profile.ts         → memberProfile
+   │  └─ index.ts           → member
+   └─ settings/theme.ts     → settingsTheme
+```
+
+```ts
+// src/stores/counter.ts
+import nx from '@jswork/next';
+
+export default nx.$defineStore({
+  state: { count: 0 },
+  getters: { double: (state) => state.count * 2 },
+  actions: {
+    inc(state) {
+      nx.$set('counter.count', state.count + 1);
+    },
+  },
+});
+```
+
+两处和手动写法不同：
+
+1. 只需 `export default` 一个描述符，模块名交给文件路径推断；
+2. **也不需要**在模块文件里 import `'@jswork/react-tiny-state'`——插件注入的入口那行会先执行，`nx.$defineStore` 早已就位。想让模块文件在测试里能被单独 import，自己加一行也无妨，副作用导入是幂等的。
+
+模块名规则与 [`$registerStores`](/store-modules) 完全一致（剥 `.ts` 与末尾 `/index` → 去掉第一段目录 → 多级用 `-` 连成驼峰），descriptor 里写死的 `name` 优先级最高。
+
+## 插件到底生成了什么
+
+虚拟模块编译后的内容（和手写 `stores/index.ts` 一模一样）：
+
+```ts
+import nx from '@jswork/next';
+import '@jswork/react-tiny-state';
+
+const modules = import.meta.glob('/src/stores/**/*.ts', { eager: true, import: 'default' });
+export const stores = nx.$registerStores(modules);
+export default stores;
+```
+
+入口文件编译前被插了两行：
+
+```diff
++import '@jswork/react-tiny-state';
++import 'virtual:tiny-state';
+ import React from 'react';
+ import { createRoot } from 'react-dom/client';
+```
+
+注入条件只有两个：文件路径**包含** `entry` 选项的值，且代码里**还不含** `virtual:tiny-state`。写在自己的文件里的导入不会被覆盖，重复写也不会执行两次。
+
+## 在线示例
+
+改入口路径、改源码，看 `transform` 什么时候动手：
+
+<PluginInjectDemo />
+
+## 选项
+
+```ts
+vitePluginTinyState({
+  /** 扫描 store 模块的 glob，根路径写法 */
+  pattern: '/src/stores/**/*.ts',
+  /** 是否把虚拟模块导入注入入口文件 */
+  autoInject: true,
+  /** 入口文件路径的匹配子串 */
+  entry: 'src/main.tsx',
+});
+```
+
+| 选项 | 默认值 | 什么时候改 |
+| --- | --- | --- |
+| `pattern` | `'/src/stores/**/*.ts'` | store 不在 `src/stores`；模块是 `.tsx` / `.mts`；想同时扫两个目录（brace 展开：`'/src/{stores,features}/**/*.ts'`） |
+| `autoInject` | `true` | 多入口、微前端子应用、或你希望在共享的 bootstrap 文件里只写一次导入 |
+| `entry` | `'src/main.tsx'` | 入口叫 `src/main.ts` / `src/app/entry.tsx`；值越大越精确，避免误伤同名的其他文件 |
+
+`pattern` 只有**一个**，插件不支持传多组 glob；需要多个目录时用上面那种 brace 展开一次写全。
+
+## 关掉自动注入
+
+`autoInject: false` 后插件只保留虚拟模块，导入自己写在需要的入口：
+
+```ts
+// src/main.tsx
+import '@jswork/react-tiny-state';
+import 'virtual:tiny-state';
+```
+
+多入口项目里，把这两行放进每个入口（或它们共同 import 的 bootstrap 模块）即可。虚拟模块自己也会 import 一次 `'@jswork/react-tiny-state'`，所以这两行谁先谁后都不影响执行，按插件的注入顺序写读起来最自然。
+
+## TypeScript 声明
+
+编辑器里 `import 'virtual:tiny-state'` 会报找不到模块，补一个声明：
+
+```ts
+// src/vite-env.d.ts
+declare module 'virtual:tiny-state' {
+  export const stores: Record<string, any>;
+  export default stores;
+}
+```
+
+想在代码里拿到注册结果（比如按模块名做遍历、写调试面板），直接引：
+
+```ts
+import { stores } from 'virtual:tiny-state';
+
+stores.counter; // descriptor（定义），不是 state（数据）
+nx.$get('counter'); // 这才是数据
+```
+
+## 和手动注册怎么选
+
+| | 手写 `stores/index.ts` | Vite 插件 |
+| --- | --- | --- |
+| 新增模块 | glob 已覆盖就自动生效，但要保证路径写对 | 放进目录即生效 |
+| 入口 | 必须记得 `import './stores'`，漏了就是运行时报错 | 编译期自动注入 |
+| vitest / Node 脚本 / 非 Vite 构建 | 直接可用 | 需要虚拟模块的解析方，或退回手动注册 |
+| 显式程度 | 一眼能看到注册点和 glob | 依赖插件，读代码的人要先知道虚拟模块存在 |
+| 可移植性 | 跟构建工具无关 | 只对 Vite 生效（webpack / rspack 不认） |
+
+库本身不强制任何一种：插件只是把 `$registerStores` + 副作用导入这层样板省掉，`nx.$*` 的用法完全不变。
+
+## 常见坑
+
+- **vitest 里解析不到 `virtual:tiny-state`**：vitest 走 Vite 管线，把同一个插件加进测试配置的 `plugins`（或 `test.plugins`）即可；不想耦合测试就退回手动注册。
+- **热更新会让模块回到初始 state**：改 store 文件会让虚拟模块失效、重新执行 `$registerStores`，同名模块被重新注册，state 用 `structuredClone(初始值)` 覆盖。改代码时这正好是"重置"；但只改 action 内部逻辑时，页面里已经输入的用户数据会一起丢。
+- **`.tsx` 的 store 文件扫不到**：默认 `pattern` 只匹配 `.ts`。
+- **`pattern` 是根路径写法**：写 `/src/stores/**/*.ts`，不是 `./src/stores/**/*.ts`；项目 `root` 不在仓库根时要相应调整。
+- **入口匹配是子串**：`entry: 'src/main.tsx'` 命中任何路径里含这串的文件；`src/main.ts` 不会命中 `src/main.tsx`，换入口时必须同步改选项，或者关掉 `autoInject`。
+- **SSR 不变**：插件只影响注册时机，store 仍是进程级单例，请求之间共享——和手动注册的限制一样。
+
+下一步：查方法签名去 [API](/api)。

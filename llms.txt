@@ -13,7 +13,7 @@
 ## Documentation
 
 - 在线文档：<https://afeiship.github.io/react-tiny-state/>
-- 页面：概览 / 定义与注册模块 / 路径读写 / getters / actions / watch / `$use` / API
+- 页面：概览 / 定义与注册模块 / 路径读写 / getters / actions / watch / `$use` / Vite 插件 / API
 
 ## Installation
 
@@ -60,6 +60,30 @@ function Counter() {
 类型导出：`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`。
 
 可选运行时导出（主用法仍是 `nx.*`）：`useStore(store, selector?, isEqual?)`、`defineStore(def)`、`batch(fn)`、`dispatch(path, args)`、`registry`。
+
+## 配套 Vite 插件（可选）
+
+`@jswork/vite-plugin-tiny-state` 把「`nx.$registerStores(import.meta.glob(...))` + 入口副作用导入」搬到构建期：
+
+```bash
+pnpm add -D @jswork/vite-plugin-tiny-state
+```
+
+```ts
+// vite.config.ts
+import vitePluginTinyState from '@jswork/vite-plugin-tiny-state';
+
+export default defineConfig({ plugins: [react(), vitePluginTinyState()] });
+```
+
+- 虚拟模块 `virtual:tiny-state`：`load` 返回 `import.meta.glob(pattern)` + `nx.$registerStores()`，导出 `stores`
+- 入口注入：`transform` 给 `entry`（默认 `src/main.tsx`，**子串匹配**）顶部插 `import '@jswork/react-tiny-state';` 与 `import 'virtual:tiny-state';`
+- 选项与默认值：`pattern: '/src/stores/**/*.ts'`（根路径、仅 `.ts`，只支持一个 glob）、`autoInject: true`、`entry: 'src/main.tsx'`
+- store 模块文件只需要 `import nx from '@jswork/next'`，模块名由文件路径推断（规则同 `$registerStores`）
+- TypeScript：在 `src/vite-env.d.ts` 里 `declare module 'virtual:tiny-state' { export const stores: Record<string, any>; export default stores; }`
+- 只对 Vite 生效；vitest 需在测试配置里加同一插件，或退回手动注册。改 store 文件会重新注册同名模块 → state 回到初始值
+
+详见文档页「工程化：Vite 零配置注册」。
 
 ## Source
 

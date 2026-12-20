@@ -109,6 +109,27 @@ function UserCard() {
 
 在事件回调、构建脚本、定时器等 React 之外的位置，直接用 `nx.$get` / `nx.$set`。
 
+### 5. 可选：Vite 零配置注册
+
+上面第 2 步（汇总注册）和第 3 步（入口副作用导入）可以整套交给 [`@jswork/vite-plugin-tiny-state`](https://github.com/afeiship/vite-plugin-tiny-state)：
+
+```shell
+pnpm add -D @jswork/vite-plugin-tiny-state
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import vitePluginTinyState from '@jswork/vite-plugin-tiny-state';
+
+export default defineConfig({
+  plugins: [react(), vitePluginTinyState()],
+});
+```
+
+插件会扫 `src/stores/**/*.ts`、按文件路径自动命名注册，并往 `src/main.tsx` 注入导入——`src/stores/` 下新建文件即可用，不用再写 `stores/index.ts`。选项 `pattern` / `autoInject` / `entry` 与常见坑见[文档页](https://afeiship.github.io/react-tiny-state/vite-plugin)。
+
 ## api
 
 导入本包会把 `$` 前缀方法挂到全局 `nx` 上（副作用导入），同时导出类型（`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`）与一个可选的 `useStore` hook。主用法仍是 `nx.*`。

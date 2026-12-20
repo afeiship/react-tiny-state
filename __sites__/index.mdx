@@ -54,15 +54,36 @@ function Counter() {
 
 <CounterDemo />
 
+## 想省掉第 2 步？
+
+第 2 步的「汇总注册 + 入口副作用导入」可以交给构建期：装上 `@jswork/vite-plugin-tiny-state`，`src/stores/**/*.ts` 里的模块按文件名自动注册，入口由插件注入导入。新加一个模块只要新建文件，不用改任何注册代码。
+
+```shell
+pnpm add -D @jswork/vite-plugin-tiny-state
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import vitePluginTinyState from '@jswork/vite-plugin-tiny-state';
+
+export default defineConfig({
+  plugins: [react(), vitePluginTinyState()],
+});
+```
+
+细节、选项和坑见 [工程化：Vite 零配置注册](/vite-plugin)。不用 Vite 也没关系，手动注册只多这几行，运行时的 `nx.$*` 用法完全相同。
+
 ## 它是什么 / 不是什么
 
 | 是 | 不是 |
 | --- | --- |
 | 一个模块作用域的全局单例，配 `useSyncExternalStore` 订阅 | Redux / Zustand 那样的可多实例 store |
-| 模块 = `state` + `getters` + `actions` + `watch` 四件套 | 中间件、插件、time-travel 调试 |
+| 模块 = `state` + `getters` + `actions` + `watch` 四件套 | 中间件、运行时插件、time-travel 调试 |
 | 路径式读写：`nx.$set('user.profile.addr.city', '武汉')`（内部不可变，只克隆路径经过的层） | 只能整对象替换的 reducer |
 | 适合中小型后台、H5、工具站 | 需要 SSR 请求隔离的多租户场景（全局单例是进程级的） |
 
 因为 store 是**全局单例**，服务端渲染时它会在请求之间共享；这个库默认按纯浏览器场景设计。订阅通知按模块分发，写入只唤醒该模块的订阅者。
 
-接下来：[定义与注册模块](/store-modules) → [路径读写](/get-set) → [getter](/getters) → [action](/actions) → [watch](/watch) → [组件内订阅](/use-hook)。
+接下来：[定义与注册模块](/store-modules) → [路径读写](/get-set) → [getter](/getters) → [action](/actions) → [watch](/watch) → [组件内订阅](/use-hook) → [Vite 零配置注册](/vite-plugin)。

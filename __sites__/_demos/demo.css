@@ -158,3 +158,17 @@
   line-height: 1.6;
   background: transparent;
 }
+
+.demo-textarea {
+  width: 100%;
+  min-height: 108px;
+  padding: 10px 12px;
+  border: 1px solid var(--rp-c-divider, #d1d5db);
+  border-radius: 8px;
+  background: var(--rp-c-bg, #fff);
+  color: var(--rp-c-text-1, #111827);
+  font-family: var(--rp-font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}

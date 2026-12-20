@@ -46,6 +46,13 @@ export function batch<T>(fn: () => T): T {
   }
 }
 
+export function dispatch(path: string, args: any[]): any {
+  const [mod, action] = path.split('.');
+  const s = registry.get(mod);
+  if (!s) throw new Error(`store not found: ${mod}`);
+  return s.call(action, args);
+}
+
 export class Store<S extends object = any> {
   name: string;
   state: S;
@@ -168,6 +175,47 @@ export class Store<S extends object = any> {
           // one broken listener must not starve the rest
         }
       }
+    }
+  }
+
+  private ctxObj: any = null;
+
+  private actionCtx(): any {
+    if (!this.ctxObj) {
+      const store = this;
+      this.ctxObj = {
+        get state() {
+          return store.state;
+        },
+        get getters() {
+          return store.getterView();
+        },
+        set: (patch: any) => store.set(patch),
+        setPath: (p: string, v: any) => store.setPath(p, v),
+        call: (path: string, ...args: any[]) => dispatch(path, args),
+      };
+    }
+    return this.ctxObj;
+  }
+
+  call(actionName: string, args: any[]): any {
+    const fn = (this.def.actions as any)?.[actionName];
+    if (!fn) throw new Error(`action not found: ${this.name}.${actionName}`);
+    const before = this.state;
+    batchDepth++;
+    try {
+      return fn(this.actionCtx(), ...args);
+    } catch (e) {
+      this.state = before;
+      this.version++;
+      this.getterCache.clear();
+      this.pendingBefore = null;
+      this.pendingKeys.clear();
+      dirty.delete(this);
+      throw e;
+    } finally {
+      batchDepth--;
+      if (batchDepth === 0) maybeDrain();
     }
   }
 

@@ -61,7 +61,11 @@ function Counter() {
 
 ## Source
 
-- [src/index.ts](src/index.ts): 核心实现——全局单例 state、模块注册表、`$defineStore` / `$registerStores` / `$get` / `$set` / `$call` / `$use` / `$resetStore`
+- [src/index.ts](src/index.ts): 包入口——导出 `nx.$*` 兼容层并回填 `declare global`
+- [src/compat.ts](src/compat.ts): `$defineStore` / `$registerStores` / `$get` / `$set` / `$call` / `$use` / `$resetStore` 的实现
+- [src/store.ts](src/store.ts): 每个模块的 store（不可变写、按版本缓存 getter、per-store 通知、drain 循环）
+- [src/immutable.ts](src/immutable.ts): `setImmutable` / `getIn`（路径写入时只克隆经过的层）
+- [src/react.ts](src/react.ts): `useStore`（兼容层 `$use` 与本包导出的 hook）
 - [src/types.ts](src/types.ts): `StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`
 - [src/utils.ts](src/utils.ts): `camelize`、`resolveModuleNameFromPath`（仅内部使用）
 - [__tests__](__tests__): vitest 用例，覆盖注册、路径读写、getter、action、watch 与 `$use` 订阅

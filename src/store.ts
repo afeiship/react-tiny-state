@@ -219,6 +219,21 @@ export class Store<S extends object = any> {
     }
   }
 
+  reset(initial?: Partial<S>): void {
+    this.state = { ...this.def.state(), ...initial } as S;
+    this.version++;
+    this.getterCache.clear();
+    this.pendingBefore = null;
+    this.pendingKeys.clear();
+    for (const l of [...this.listeners]) {
+      try {
+        l();
+      } catch {
+        // one broken listener must not starve the rest
+      }
+    }
+  }
+
   dispose(): void {
     this.listeners.clear();
     this.watchers.length = 0;

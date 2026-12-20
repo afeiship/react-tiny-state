@@ -219,6 +219,44 @@ export class Store<S extends object = any> {
     }
   }
 
+  legacyActions: Record<string, Function> | null = null;
+
+  private legacyGetterView(view: any, entry: any): Record<string, any> {
+    const merged = (): any => {
+      const base: any = { ...this.state };
+      for (const k of Object.keys(view)) if (!Object.is(view[k], entry[k])) base[k] = view[k];
+      return base;
+    };
+    const o: Record<string, any> = {};
+    for (const k of Object.keys(this.def.getters ?? {})) {
+      Object.defineProperty(o, k, {
+        enumerable: true,
+        get: () => (this.def.getters as any)[k](merged(), this.helper()),
+      });
+    }
+    return o;
+  }
+
+  legacyCall(actionName: string, args: any[]): any {
+    const fn = this.legacyActions?.[actionName];
+    if (!fn) throw new Error(`action not found: ${this.name}.${actionName}`);
+    const entry = { ...this.state } as any;
+    const view = { ...this.state } as any;
+    const getters = this.legacyGetterView(view, entry);
+    batchDepth++;
+    let out: any;
+    try {
+      out = fn.call(view, view, getters, ...args);
+    } finally {
+      const patch: any = {};
+      for (const k of Object.keys(view)) if (!Object.is(view[k], entry[k])) patch[k] = view[k];
+      if (Object.keys(patch).length) this.set(patch as Partial<S>);
+      batchDepth--;
+      if (batchDepth === 0) maybeDrain();
+    }
+    return out;
+  }
+
   reset(initial?: Partial<S>): void {
     this.state = { ...this.def.state(), ...initial } as S;
     this.version++;

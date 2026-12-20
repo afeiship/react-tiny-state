@@ -9,6 +9,8 @@
     "noImplicitReturns": true,
     "noImplicitThis": true,
     "strict": true,
+    "verbatimModuleSyntax": true,
+    "noUnusedParameters": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,

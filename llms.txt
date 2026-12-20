@@ -1,22 +1,19 @@
 # react-tiny-state
 
-> Super simple state management for React apps — an immutable store handle + `useSyncExternalStore`, no Provider, no Context.
+> Super simple state management for React apps — a global singleton store + `useSyncExternalStore`, no Provider, no Context.
 
 ## Overview
 
-`@jswork/react-tiny-state` 有两个入口：
-
-1. **主 API（推荐）**：`defineStore` 返回强类型 store handle，组件用 `useStore(store, selector?, isEqual?)` 订阅，React 之外用 `store.getState / set / setPath / call` 读写。
-2. **兼容层**：把 `nx.$defineStore / $get / $set / $call / $use / $resetStore` 挂到 `@jswork/next` 的全局 `nx` 上，语义与 v2 尽量一致。
+`@jswork/react-tiny-state` 把 `$` 前缀的全局 API 挂到 `@jswork/next` 的全局 `nx` 上，包本身**没有运行时导出、没有默认导出**，导入即副作用注册。store 是模块作用域的单例，组件用 `nx.$use(path)` 订阅，React 之外用 `nx.$get / $set / $call` 读写。
 
 - peer dependencies：`react` / `react-dom`（v18+）
-- 运行时依赖：`@jswork/next`（兼容层的全局 `nx` 宿主）、`fast-deep-equal`（watch 比对）、`use-sync-external-store`（selector hook）
+- 运行时依赖：`@jswork/next`（全局 `nx` 宿主）、`fast-deep-equal`（watch 比对）
 - 产物：`dist/index.mjs`（ESM）、`dist/index.cjs`（CJS）、`dist/index.d.ts`（单文件）
 
 ## Documentation
 
 - 在线文档：<https://afeiship.github.io/react-tiny-state/>
-- 页面：概览 / 定义与注册模块 / 读写 / getters / actions / watch / `useStore` / API / 从 v2 迁移
+- 页面：概览 / 定义与注册模块 / 路径读写 / getters / actions / watch / `$use` / API
 
 ## Installation
 
@@ -27,15 +24,15 @@ pnpm add @jswork/react-tiny-state @jswork/next
 ## Quick Start
 
 ```ts
-import { defineStore, useStore } from '@jswork/react-tiny-state';
+import '@jswork/react-tiny-state';
 
-export const counter = defineStore({
+nx.$defineStore({
   name: 'counter',
-  state: () => ({ count: 0 }),
+  state: { count: 0 },
   getters: { double: (state) => state.count * 2 },
   actions: {
-    inc(ctx) {
-      ctx.set({ count: ctx.state.count + 1 });
+    inc(state) {
+      nx.$set('counter.count', state.count + 1);
     },
   },
 });
@@ -43,62 +40,31 @@ export const counter = defineStore({
 
 ```tsx
 function Counter() {
-  const count = useStore(counter, (s) => s.count);
-  return <button onClick={() => counter.call('inc', [])}>{count}</button>;
+  const count = nx.$use('counter.count');
+  return <button onClick={() => nx.$call('counter.inc')}>{count}</button>;
 }
 ```
 
 ## API
 
-### 运行时导出
-
-| 导出 | 签名 | 说明 |
+| 方法 | 签名 | 说明 |
 | --- | --- | --- |
-| `defineStore` | `(def) => Store` | 定义并注册；同名重复调用 = 替换（HMR 安全） |
-| `useStore` | `(store, selector?, isEqual?) => T` | 组件内订阅，内部 `useSyncExternalStoreWithSelector` |
-| `batch` | `<T>(fn: () => T) => T` | 跨 store 合并通知（仅同步段） |
-| `dispatch` | `('mod.action', args[]) => any` | 跨模块调用 |
-| `registry` | `Map<string, Store>` | 只读：测试清理、持久化枚举 |
-| `Store` | — | handle 的类，类型用途 |
+| `nx.$defineStore` | `(descriptor, autoName?) => descriptor` | 定义模块；有名字时立即注册 |
+| `nx.$registerStores` | `(modules) => Record<name, descriptor>` | 批量注册 glob 映射，key 为驼峰模块名 |
+| `nx.$get` | `(path?, defaultValue?) => any` | 读值；第二段命中 getter 时返回计算值 |
+| `nx.$set` | `(path, value) => void` | 写值，触发 watch 与订阅通知 |
+| `nx.$call` | `(path, ...args) => any` | 调 action，`this` 与第一参数都是模块 state |
+| `nx.$use` | `(path, defaultValue?) => any` | React hook 订阅 |
+| `nx.$resetStore` | `() => void` | 清空全部模块与 watch 表；需要重新注册 |
 
-### store handle
-
-| 成员 | 说明 |
-| --- | --- |
-| `getState()` | 当前 state 引用（稳定，可直接作 `getSnapshot`） |
-| `get(name)` | 读缓存 getter |
-| `set(patch \| (prev) => patch)` | 顶层浅合并 |
-| `setPath('a.b.c', v)` | 沿路径结构克隆，仅支持 plain object / Array |
-| `call(name, args[])` | 调 action；内部自动 batch，同步失败回滚 |
-| `subscribe(l)` | 返回退订函数 |
-| `reset(initial?)` | 恢复初值（可带水合数据），保留 watcher |
-| `dispose()` | 清 listener / watcher 并移出注册表 |
-
-### 兼容层（全局 nx）
-
-| 方法 | 语义 |
-| --- | --- |
-| `nx.$defineStore` | 注册；名字统一 `camelize`；支持对象 state 与旧式 action 签名 |
-| `nx.$registerStores` | 批量注册 glob 映射，返回 `{ 驼峰模块名: descriptor }` |
-| `nx.$get` | 不传 path 返回各模块 state 快照；第二段命中 getter 优先 |
-| `nx.$set` | 两段以上走 `setPath`；一段走 `set`（浅合并） |
-| `nx.$call` | 调 action（旧签名经兼容层适配） |
-| `nx.$use` | React hook，订阅路径值 |
-| `nx.$resetStore` | dispose 所有实例并清空注册表 |
-
-类型导出：`StoreDef`、`GetterHelper`、`ActionCtx`、`StoreHandle`、`Watcher`；兼容层遗留（`@deprecated`）`StoreModuleDef`、`ActionFn`、`GetterFn`。
+类型导出：`StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`。
 
 ## Source
 
-- [src/index.ts](src/index.ts): 包入口——导出 + `declare global` 类型增强（构建时作为 dts footer 回填）
-- [src/store.ts](src/store.ts): `Store` 类、`batch`、`dispatch`、`registry`、drain 循环、getter 缓存与依赖记账
-- [src/immutable.ts](src/immutable.ts): `setImmutable` / `getIn` / `isPlainObject`
-- [src/define.ts](src/define.ts): `defineStore`（校验 + 同名替换）
-- [src/react.ts](src/react.ts): `useStore`
-- [src/compat.ts](src/compat.ts): `nx.$*` 兼容层 + 旧式 action 适配
-- [src/types.ts](src/types.ts): 类型定义
-- [src/utils.ts](src/utils.ts): `camelize`、`resolveModuleNameFromPath`（仅兼容层内部使用）
-- [__tests__](__tests__): vitest 用例
+- [src/index.ts](src/index.ts): 核心实现——全局单例 state、模块注册表、`$defineStore` / `$registerStores` / `$get` / `$set` / `$call` / `$use` / `$resetStore`
+- [src/types.ts](src/types.ts): `StoreModuleDef`、`Watcher`、`ActionFn`、`GetterFn`
+- [src/utils.ts](src/utils.ts): `camelize`、`resolveModuleNameFromPath`（仅内部使用）
+- [__tests__](__tests__): vitest 用例，覆盖注册、路径读写、getter、action、watch 与 `$use` 订阅
 
 ## Build & Docs
 

@@ -1,18 +1,17 @@
 import { useState } from 'react';
-import { defineStore, useStore } from '@jswork/react-tiny-state';
 import { Stage, ValuePanel } from './stage';
 
-const demoNested = defineStore({
+nx.$defineStore({
   name: 'demoNested',
-  state: () => ({
+  state: {
     profile: { name: 'afei', addr: { city: '武汉', street: '' } },
     tags: ['react'],
-  }),
+  },
 });
 
 export function NestedDemo() {
   return (
-    <Stage label="setPath 的嵌套路径">
+    <Stage label="$get / $set 的嵌套路径">
       <NestedBody />
     </Stage>
   );
@@ -20,9 +19,9 @@ export function NestedDemo() {
 
 /** 真正读 store 的部分放在 Stage 里：服务端渲染时不会执行 hook。 */
 function NestedBody() {
-  const city = useStore(demoNested, (s: any) => s.profile.addr.city);
-  const name = useStore(demoNested, (s: any) => s.profile.name);
-  const tags = useStore(demoNested, (s: any) => s.tags);
+  const city = nx.$use('demoNested.profile.addr.city');
+  const name = nx.$use('demoNested.profile.name');
+  const tags = nx.$use('demoNested.tags');
   const [draft, setDraft] = useState('');
 
   return (
@@ -60,7 +59,7 @@ function NestedBody() {
           className="demo-btn demo-btn--primary"
           disabled={!draft.trim()}
           onClick={() => {
-            demoNested.setPath('profile.addr.city', draft.trim());
+            nx.$set('demoNested.profile.addr.city', draft.trim());
             setDraft('');
           }}
         >
@@ -69,7 +68,7 @@ function NestedBody() {
         <button
           type="button"
           className="demo-btn"
-          onClick={() => demoNested.set({ tags: [...tags, `t${tags.length}`] })}
+          onClick={() => nx.$set('demoNested.tags', [...tags, `t${tags.length}`])}
         >
           追加一个 tag
         </button>
@@ -77,8 +76,8 @@ function NestedBody() {
           type="button"
           className="demo-btn"
           onClick={() => {
-            demoNested.setPath('profile.addr', { city: '武汉', street: '' });
-            demoNested.set({ tags: ['react'] });
+            nx.$set('demoNested.profile.addr', { city: '武汉', street: '' });
+            nx.$set('demoNested.tags', ['react']);
           }}
         >
           重置
@@ -87,14 +86,14 @@ function NestedBody() {
 
       <Snapshot />
       <div className="demo-hint">
-        <code>setPath</code> 用 <code>.</code> 分隔路径，中间层不存在会自动建出来，并且只克隆经过的层；
-        没被触碰的子树（比如这里的 <code>tags</code>）引用保持不变。
+        <code>$set</code> 用 <code>.</code> 分隔路径，中间层不存在会自动建出来；
+        <code>$get</code> 支持同样的路径，也支持传默认值兜底。
       </div>
     </>
   );
 }
 
 function Snapshot() {
-  const city = useStore(demoNested, (s: any) => s.profile.addr.city);
-  return <ValuePanel title={`demoNested.getState() · city=${city}`} value={demoNested.getState()} />;
+  const city = nx.$use('demoNested.profile.addr.city');
+  return <ValuePanel title={`nx.$get('demoNested') · city=${city}`} value={nx.$get('demoNested')} />;
 }

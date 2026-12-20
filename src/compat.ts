@@ -60,7 +60,7 @@ nx.$set = function (path: string, value: any) {
   const store = registry.get(mod);
   if (!store) return;
   if (rest.length) store.setPath(rest.join('.'), value);
-  else store.set(value);
+  else store.replace(value); // v2: assigning to a module replaces it outright
 };
 
 nx.$call = function (path: string, ...args: any[]) {
@@ -76,6 +76,9 @@ nx.$call = function (path: string, ...args: any[]) {
  * `$resetStore` replace the Store instance, and a listener bound to the old
  * instance would never fire again. The snapshot is always re-read from
  * whatever instance currently owns the module name.
+ *
+ * Server snapshot: v2 contract is `defaultValue`, so SSG output is the same
+ * placeholder on both sides of hydration.
  */
 nx.$use = function (path: string, dv?: any) {
   const mod = path.split('.')[0];
@@ -86,10 +89,11 @@ nx.$use = function (path: string, dv?: any) {
     const v = rest.length === 1 && store.hasGetter(rest[0]) ? store.get(rest[0]) : getIn(store.getState(), rest);
     return v === undefined ? dv : v;
   };
-  return useStore({ subscribe: subscribeGlobal, getState: snap });
+  return useStore({ subscribe: subscribeGlobal, getState: snap }, undefined, undefined, () => dv);
 };
 
 nx.$resetStore = function () {
+  // v2 outcome: `nx.$get()` is `{}` again and the watcher table is empty.
   for (const s of [...registry.values()]) s.dispose();
   registry.clear();
   legacyActions.clear();

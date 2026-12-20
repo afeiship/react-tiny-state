@@ -1,60 +1,51 @@
 import { NestedDemo } from './_demos/nested-demo';
 
-# 读写：getState / set / setPath
+# 路径读写：$get / $set
 
-三个读写入口都在 store handle 上：
+模块内所有数据都在一个对象树里，读写用 `.` 分隔的路径寻址。
 
-| 方法 | 说明 |
-| --- | --- |
-| `store.getState()` | 当前 state 引用（稳定，可直接当 `getSnapshot`） |
-| `store.set(patch \| (prev) => patch)` | 顶层浅合并，产生新 state |
-| `store.setPath('a.b.c', v)` | 沿路径结构克隆，只复制经过的层 |
-
-## getState
+## $get
 
 ```ts
-counter.getState();        // { count: 0 }
-counter.get('double');     // 1（getter，按模块版本缓存）
+nx.$get();                       // 整个 store（所有模块的 state）
+nx.$get('counter');              // 某个模块的 state
+nx.$get('counter.count');        // 具体字段
+nx.$get('user.profile.addr.city');// 多级嵌套
+nx.$get('counter.nope', 0);      // 读不到时用默认值兜底
 ```
 
-持久化只存 `getState()`：getter 是派生物，永远不进快照。
-
-## set
+一个特殊行为：**路径第二段命中 getter 时，返回 getter 的计算结果**。
 
 ```ts
-counter.set({ count: 1 });
-counter.set((prev) => ({ count: prev.count + 1 }));
+// 模块 user 有 getters: { isLogin: (state) => !!state.profile?.login }
+nx.$get('user.isLogin');  // 走 getter
+nx.$get('user.profile');  // 走普通取值
 ```
 
-顶层浅合并，未传的 key 原样保留；函数式 patch 在 commit 时才求值，能避开大部分「await 前读、await 后写」的旧值问题。
+也就是说 `$get('模块.字段')` 的值可能来自 state，也可能来自 getter，调用方不需要区分。
 
-## setPath
+## $set
 
 ```ts
-theme.setPath('child.n1.a', 456);
-theme.setPath('title', 'hello');   // 中间层不存在会自动补成 {}
+nx.$set('counter.count', 1);
+nx.$set('user.profile.addr.city', '武汉'); // 中间层不存在会自动建
+nx.$set('theme.child.n1', { a: 456 });     // 也可以整个对象替换
 ```
 
-只克隆路径经过的层：未触及子树保持原引用，因此 watcher 的深比较在结构共享下能直接走 `===` 快短路。支持 plain object 与数组；遇到 Map / Set / 类实例会抛错，请改用 `set` 整体替换。
+一次 `$set` 做三件事，顺序固定：
+
+1. 先把所有 watch 的旧值取出来（每条 watch 一次 `$get`）；
+2. 用 `nx.set` 写进 state 树；
+3. 逐条比对 watch 的新旧值（`fast-deep-equal`），变了就回调，最后 `notify()` 通知所有订阅组件。
+
+所以 watch 的回调能拿到准确的 `newValue / oldValue`，而组件重渲染是「一次 `$set` 一次通知」，不会因为多个字段变更多次渲染。
 
 ## 在线示例
 
 <NestedDemo />
 
-## 兼容层的路径 API
+## 注意
 
-`nx.$get / nx.$set` 仍然可用，是「跨模块逃生舱」与 v2 迁移的桥梁：
-
-```ts
-nx.$get('user.profile.login', null);   // 第二段命中 getter 时优先返回 getter
-nx.$set('theme.child.n1.a', 456);
-```
-
-差异：`nx.$set('模块', obj)` 在 v3 是**浅合并**（v2 是整模块替换）。需要替换语义时用 handle：
-
-```ts
-nx.$get('theme');          // 所有模块 state 的快照对象（新对象，不复用）
-theme.reset({ primary: 'blue' });   // 用新初值重置
-```
-
-`nx.$get()` 每次调用都会新建一个外层对象（各模块 state 引用不变），不要把它塞进 `useStore` 的 selector。
+- `$set` 不做不可变更新，它**直接改** state 对象树；想拿到新对象就自己展开。
+- 深比较只在 watch 上用，`$use` 的订阅是「有变更就通知」，不比较快照是否相等。
+- 路径里的数组下标不支持 `a[0]` 这种写法，要写成 `a.0.b`。

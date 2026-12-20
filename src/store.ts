@@ -90,6 +90,13 @@ export class Store<S extends object = any> {
 
   getState = (): S => this.state;
 
+  /** Replace the whole state (v2 `$set('模块', obj)` semantics). */
+  replace = (next: S): void => {
+    const before = this.state;
+    this.state = next;
+    this.commit(before, Object.keys(next as any));
+  };
+
   set = (patch: Partial<S> | ((prev: S) => Partial<S>)): void => {
     const p = typeof patch === 'function' ? patch(this.state) : patch;
     const before = this.state;

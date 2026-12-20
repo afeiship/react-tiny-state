@@ -2,9 +2,9 @@ import { CounterDemo } from './_demos/counter-demo';
 
 # react-tiny-state
 
-> 不可变写 + store handle + `useSyncExternalStore`。没有 Provider，没有 Context，没有 reducer 模板。
+> 全局单例 store + `useSyncExternalStore`。没有 Provider，没有 Context，没有 reducer 模板。
 
-state 存在模块作用域的单例里，任何写入都产生新的 state 引用（未触及的子树保持原引用）。组件用 `useStore(store, selector)` 订阅，React 之外用 `store.getState / set / setPath / call` 读写。旧的 `nx.$*` 路径 API 保留为兼容层。
+状态放在模块作用域的单例里，组件用 `nx.$use(path)` 订阅，React 之外用 `nx.$get / $set / $call` 读写。**同一份 state，谁读谁订阅，改一次所有读者一起更新。**
 
 ## 安装
 
@@ -12,41 +12,42 @@ state 存在模块作用域的单例里，任何写入都产生新的 state 引�
 pnpm add @jswork/react-tiny-state @jswork/next
 ```
 
-`react` / `react-dom`（v18+）是 peer dependencies。`use-sync-external-store` 随本包安装，不需要你手动加。
+`react` / `react-dom`（v18+）是 peer dependencies，`@jswork/next` 提供全局 `nx` 宿主。
 
 ## 三步上手
 
 ```ts
-// 1. 定义模块（state 必须是工厂函数）
-import { defineStore } from '@jswork/react-tiny-state';
+// 1. 定义模块（一个文件一个模块）
+import '@jswork/react-tiny-state';
 
-export const counter = defineStore({
+export default nx.$defineStore({
   name: 'counter',
-  state: () => ({ count: 0 }),
+  state: { count: 0 },
   getters: { double: (state) => state.count * 2 },
   actions: {
-    inc(ctx, by = 1) {
-      ctx.set({ count: ctx.state.count + by });
+    inc(state) {
+      nx.$set('counter.count', state.count + 1);
     },
   },
 });
 ```
 
-```tsx
-// 2. 组件里订阅
-import { useStore } from '@jswork/react-tiny-state';
-import { counter } from './stores/counter';
+```ts
+// 2. 汇总注册
+import '@jswork/next';
+import '@jswork/react-tiny-state';
 
-function Counter() {
-  const count = useStore(counter, (s) => s.count);
-  return <button onClick={() => counter.call('inc', [1])}>{count}</button>;
-}
+export const stores = nx.$registerStores(
+  import.meta.glob('./modules/*.ts', { eager: true, import: 'default' })
+);
 ```
 
-```ts
-// 3. React 之外读写
-counter.setPath('count', 10);
-counter.getState().count; // 10
+```tsx
+// 3. 组件里订阅
+function Counter() {
+  const count = nx.$use('counter.count');
+  return <button onClick={() => nx.$call('counter.inc')}>{count}</button>;
+}
 ```
 
 ## 在线示例
@@ -57,9 +58,11 @@ counter.getState().count; // 10
 
 | 是 | 不是 |
 | --- | --- |
-| 模块作用域的全局单例，配 `useSyncExternalStore` 订阅 | Redux / Zustand 那样的可多实例 store |
+| 一个模块作用域的全局单例，配 `useSyncExternalStore` 订阅 | Redux / Zustand 那样的可多实例 store |
 | 模块 = `state` + `getters` + `actions` + `watch` 四件套 | 中间件、插件、time-travel 调试 |
-| 不可变写：每次写入产生新引用，结构共享 | 通用不可变引擎（Map / Set / 类实例只能整体替换） |
-| 带 selector 的 `useStore`，按切片重渲染 | 多请求隔离的真 SSR（全局单例是进程级的） |
+| 路径式读写：`nx.$set('user.profile.addr.city', '武汉')`（内部不可变，只克隆路径经过的层） | 只能整对象替换的 reducer |
+| 适合中小型后台、H5、工具站 | 需要 SSR 请求隔离的多租户场景（全局单例是进程级的） |
 
-接下来：[定义与注册模块](/store-modules) → [读写](/get-set) → [getter](/getters) → [action](/actions) → [watch](/watch) → [组件内订阅](/use-hook) → [从 v2 迁移](/v3)。
+因为 store 是**全局单例**，服务端渲染时它会在请求之间共享；这个库默认按纯浏览器场景设计。订阅通知按模块分发，写入只唤醒该模块的订阅者。
+
+接下来：[定义与注册模块](/store-modules) → [路径读写](/get-set) → [getter](/getters) → [action](/actions) → [watch](/watch) → [组件内订阅](/use-hook)。

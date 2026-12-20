@@ -1,52 +1,49 @@
 import { ActionDemo } from './_demos/action-demo';
 
-# 动作：actions 与 call
+# 动作：actions 与 $call
 
-action 是模块上的普通函数，第一个参数固定是 `ctx`：
+action 是模块上的普通函数，用 `$call('模块.方法', ...args)` 调用。
 
 ```ts
-const user = defineStore({
+nx.$defineStore({
   name: 'user',
-  state: () => ({ loading: false, profile: null }),
+  state: { loading: false, profile: null },
   getters: { isLogin: (state) => !!state.profile },
   actions: {
-    async profile(ctx, username: string) {
-      ctx.set({ loading: true });
+    async profile(state, getters, username) {
+      nx.$set('user.loading', true);
       try {
         const res = await fetch(`https://api.github.com/users/${username}`).then((r) => r.json());
-        ctx.set({ profile: res });
+        nx.$set('user.profile', res);
       } finally {
-        ctx.set({ loading: false });
+        nx.$set('user.loading', false);
       }
     },
   },
 });
-
-await user.call('profile', ['afei']);   // 返回值就是 action 的返回值
 ```
 
-## ctx 是什么
+```ts
+await nx.$call('user.profile', 'afei');   // 返回值就是 action 的返回值
+```
 
-| 字段 | 说明 |
-| --- | --- |
-| `ctx.state` | 当前 state，**live**：`ctx.set` 之后立刻读到新值 |
-| `ctx.getters` | 本模块 getter 视图（走缓存） |
-| `ctx.set` | 等价于 `store.set` |
-| `ctx.setPath` | 等价于 `store.setPath` |
-| `ctx.call` | 跨模块调用：`ctx.call('other.action', ...args)` |
+## 参数契约
 
-签名里业务参数从**第 2 位**开始，类型层通过 `Parameters` / `ReturnType` 推导，不需要任何适配器。
+`$call` 内部是这样调的：
 
-## 通知与回滚
+```ts
+fn.call(modState, modState, getters, ...args);
+//       this     第 1 个参数（state）  第 2 个  ...你自己的参数
+```
 
-| 场景 | 行为 |
-| --- | --- |
-| 同步段内多次 `ctx.set` | 合并为一次通知 |
-| `await` 之后的写入 | 每次各自提交、各自通知（React 18+ 会自动合并渲染） |
-| 同步段抛错 | 本 store 回滚到进入前的 state 引用，getter 缓存作废 |
-| `await` 之后抛错 | **不回滚**——异步 action 不是事务 |
+| 位置 | 拿到什么 | 用途 |
+| --- | --- | --- |
+| `this` | 模块 state | 你会写 `this.count` 时才用，一般不用 |
+| 第 1 个参数 | 模块 state | 读当前值 |
+| 第 2 个参数 | getter 代理对象 | 读计算属性 |
+| 第 3 个起 | `$call` 传进来的参数 | 业务入参 |
 
-调用不存在的 action 会抛 `action not found: 模块.方法`。
+调用不存在的 action 会抛 `action not found: 模块.方法`，不会静默失败。
 
 ## 异步与并发
 
@@ -56,18 +53,8 @@ await user.call('profile', ['afei']);   // 返回值就是 action 的返回值
 
 <ActionDemo />
 
-## 兼容层
-
-v2 的 `$call` 与旧式 action 签名（`(state, getters, ...args)`）仍然可用：
-
-```ts
-nx.$call('user.profile', 'afei');   // 兼容层把旧签名适配成 ctx 签名的形状
-```
-
-旧式 action 里给**顶层 key** 赋值（`state.profile = res`）会被提交；但嵌套赋值（`state.child.a = 1`）会绕开不可变写，**不会**通知订阅者，请迁移到 `ctx.setPath`。
-
 ## 注意
 
-- action 里必须走 `ctx.set` / `ctx.setPath`；直接改 `ctx.state` 不会触发 watch 和订阅通知。
+- action 里**必须**用 `nx.$set` 写值，直接 `state.x = 1` 不会触发 watch 和订阅通知（嵌套赋值同样不触发）。
+- action 可以返回 `Promise`，`$call` 会把它原样返回，调用方自己 `await`。
 - 同一个 action 并发调用两次，两次都会执行完；后完成的会覆盖先完成的写入结果。
-- 兼容层仍保留 `fn.call(view, view, getters, ...args)` 的旧调用约定；新代码不要依赖 `this`。

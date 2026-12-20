@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import '@jswork/next';
 import '../src/compat';
 import { registry } from '../src/store';
@@ -62,10 +62,10 @@ describe('compat.$defineStore', () => {
 });
 
 describe('compat.$set/$get', () => {
-  test('$set on module root is a shallow merge', () => {
+  test('$set on module root replaces the module (v2 semantics)', () => {
     fn.$defineStore({ state: { a: 1, b: 2 } }, 'm');
     fn.$set('m', { a: 9 });
-    expect(fn.$get('m')).toEqual({ a: 9, b: 2 });
+    expect(fn.$get('m')).toEqual({ a: 9 });
   });
 
   test('$set on unknown module is silent', () => {
@@ -120,5 +120,23 @@ describe('compat.$use rebinding', () => {
       fn.$set('rebind.v', 'newer');
     });
     expect(result.current).toBe('newer');
+  });
+});
+
+
+describe('compat v2 semantics', () => {
+  test('$set on a module root replaces the whole module (dropping keys)', () => {
+    fn.$defineStore({ state: { a: 1, b: 2 } }, 'rep');
+    fn.$set('rep', { a: 9 });
+    expect(fn.$get('rep')).toEqual({ a: 9 });
+  });
+
+  test('$resetStore drops watchers (v2 contract)', () => {
+    const cb = vi.fn();
+    fn.$defineStore({ state: { n: 0 }, watch: { n: cb } }, 'dropw');
+    fn.$set('dropw.n', 1);
+    expect(cb).toHaveBeenCalledTimes(1);
+    fn.$resetStore();
+    expect(registry.size).toBe(0);
   });
 });

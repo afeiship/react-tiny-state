@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { Stage, ValuePanel } from './stage';
 
 // 模拟 import.meta.glob 的返回：key 是文件路径，value 是模块的 default 导出
-// 注意：注册的 descriptor 现在必须写工厂函数 state（下面只示范路径命名，所以保持对象也可以，
-// 兼容层会自动包一层工厂）。
 const fakeGlob: Record<string, any> = {
   './modules/counter.ts': { default: { state: { count: 0 } } },
   './modules/member/profile.ts': { default: { state: { nickname: 'afei' } } },

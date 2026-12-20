@@ -1,44 +1,51 @@
 import { HookDemo } from './_demos/hook-demo';
 
-# 组件内订阅：$use
+# 组件内订阅：useStore
 
-`nx.$use(path, defaultValue?)` 是唯一的 hook，内部是 `useSyncExternalStore`：
+`useStore(store, selector?, isEqual?)` 内部是 `useSyncExternalStoreWithSelector`：
 
 ```tsx
+import { useStore } from '@jswork/react-tiny-state';
+
 function Counter() {
-  const count = nx.$use('counter.count');
+  const count = useStore(counter, (s) => s.count);
   return <span>{count}</span>;
 }
 ```
 
 ## 订阅粒度
 
-**没有粒度**：任何一个 `$set` 都会通知所有订阅者，`$use` 只是重新按自己的 path 取一次值。所以：
+| 写法 | 重渲染时机 |
+| --- | --- |
+| `useStore(counter)` | 该 store 的任何一次写入（state 引用变化） |
+| `useStore(counter, (s) => s.count)` | selector 返回值引用变化（原始值天然按值比较） |
+| `useStore(counter, (s) => s.list.filter(...))` | 每次 state 变化都会重算 selector 并拿新数组；`getSnapshot` 已缓存，**不会**再触发死循环 |
+| `useStore(counter, sel, isEqual)` | selector 结果按 `isEqual` 比较，相等就不重渲染 |
 
-- 同一个 path 的多个组件会一起重渲染；
-- 无关 path 变化时组件也会走一次渲染（React 会 diff，但函数体确实执行了）；
-- 没有 `selector` / `shallowEqual`，需要就自己在组件里筛。
-
-对中小型页面这套开销可以忽略；如果你有上百个订阅者又频繁写 store，改成在 `$use` 外面包一层 memo 的 selector 更划算。
+通知是 per-store 的：别的 store 写入不会唤醒这里的订阅者。
 
 ## 服务端渲染
 
-```tsx
-nx.$use(
-  'counter.count',
-  undefined, // 默认值
-);
-// 内部：useSyncExternalStore(subscribe, () => nx.$get(path, dv), () => dv)
-```
-
-第三个参数是 **server snapshot**，固定返回 `defaultValue`。也就是说 SSR 阶段拿到的是你传的默认值，水合后才切到真实 state——想让 SSR 输出正确值，请自己把初始值塞进 `defaultValue`。
+第三个参数（server snapshot）是 `store.getState`——SSG 渲染时读真实初值，与水合后一致。本库不保证多请求隔离：模块级单例在真 SSR 下跨请求共享，需要隔离请自行 `dispose()` 后重建。
 
 ## 在线示例
 
 <HookDemo />
 
+## 兼容层：nx.$use
+
+```tsx
+const count = nx.$use('counter.count');
+const double = nx.$use('counter.double');
+```
+
+- 兼容层 `$use` 订阅的是**注册表级**通知（而不是某一个 store 实例）：这样同名重定义 / `$resetStore()` 之后组件仍然跟着新实例更新。代价是任一 store 写入都会唤醒它一次，靠快照引用比较决定是否重渲染。
+- 想收窄到单个模块，用 `useStore(store, selector)` 的主 API。
+- 回退默认值（第二参）只在该路径为 `undefined` 时生效，与 `nx.get` 一致（`null` / `false` / `''` 原样返回）。
+- 它内部每次渲染都会构造 `{ subscribe, getState }` 对象，高频渲染时建议改用 `useStore`。
+
 ## 注意
 
-- `$use` 里读的是 `nx.$get(path)`，所以 getter 也能订阅：`nx.$use('demoHook.total')`。
-- 组件外读值用 `nx.$get`，不要用 `$use`（hooks 只能在组件或自定义 hook 里调用）。
-- 需要在事件回调和组件之间共享写操作时，把写操作放进 action，用 `nx.$call` 调。
+- `useStore` 只能在组件或自定义 hook 里调用；组件外读值用 `store.getState()` / `store.get()`。
+- 不要在组件里每帧创建新的 `isEqual` 闭包——它每次渲染都是新函数，`useSyncExternalStoreWithSelector` 能接受，但 selector 结果若不稳定会白白比较。
+- 需要跨多个 store 的派生值，在组件里分别订阅再用 `useMemo` 组合，不要塞进单个 selector。

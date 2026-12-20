@@ -1,14 +1,16 @@
 # 计算属性：getters
 
-getter 是**函数**，签名为 `(modState) => any`，不缓存结果，每次读都重新算。
+getter 是**函数**，签名为 `(state, helper) => any`，按模块版本缓存。
 
 ```ts
-nx.$defineStore({
+const user = defineStore({
   name: 'user',
-  state: { profile: null, session: null },
+  state: () => ({ profile: null, session: null }),
   getters: {
     isLogin: (state) => !!state.profile?.login,
     displayName: (state) => state.profile?.name ?? '游客',
+    // 读别的模块时用 helper.of，缓存会自动失效
+    themeLabel: (_state, helper) => helper.of('theme').state().primary,
   },
 });
 ```
@@ -16,35 +18,34 @@ nx.$defineStore({
 三种读法：
 
 ```ts
-nx.$get('user.isLogin');        // 全局读，直接在 action / 事件回调里用
-nx.$use('user.isLogin');        // 组件里订阅，值变就重渲染
-nx.$call('user.someAction');    // action 内部第二个参数就是 getter 代理
+user.get('isLogin');                        // 直接读（命中缓存）
+useStore(user, () => user.get('isLogin'));  // 组件订阅
+ctx.getters.isLogin;                        // action 里读
 ```
 
-## action 里怎么用 getter
+## 缓存与失效
 
-```ts
-actions: {
-  async refresh(state, getters) {
-    // getters.isLogin 是按需计算的属性，不是快照
-    if (!getters.isLogin) return;
-    const profile = await fetchProfile(state.session);
-    nx.$set('user.profile', profile);
-  },
-}
-```
+- 缓存键是 getter 名，条目记录「计算时的模块版本」+「依赖的其它 store 版本」。
+- 同一次渲染里 `user.get('isLogin')` 返回同一个引用；state 一变（`version++`）缓存就失效。
+- 读别的模块必须走 `helper.of('mod')`（`.state()` 或 `.get(name)`），读到的依赖会被记账。**直接 `import` 另一个 store 并读它，缓存不会失效**——这是本库唯一的"约定"。
 
 ## 和 Vue 的 computed 差别在哪
 
 | | Vue `computed` | 本库 `getters` |
 | --- | --- | --- |
-| 是否缓存 | 缓存，依赖不变不重算 | **不缓存**，每次读都算 |
-| 依赖追踪 | 精确到响应式字段 | 无，靠 `$set` 后的全局通知 |
-| 订阅方式 | 模板自动依赖收集 | `nx.$use('模块.getter')` 手动订阅 |
+| 是否缓存 | 缓存，依赖不变不重算 | 缓存，模块版本变化才重算 |
+| 依赖追踪 | 精确到响应式字段 | 只到「模块版本」粒度 + `helper.of` 显式记账 |
+| 订阅方式 | 模板自动依赖收集 | `useStore(store, () => store.get('x'))` 手动订阅 |
 
-不缓存换来的是实现只有几行；如果 getter 里有重计算（排序大数组），自己在模块外做一层 memo。
+## 循环依赖
+
+getter 之间互相调用会抛 `circular getter: <name>`，不会爆栈。跨模块的循环同理，请拆开。
+
+## 兼容层
+
+`nx.$get('user.isLogin')` 与 `nx.$use('user.isLogin')` 仍然可用：路径第二段命中 getter 时优先返回 getter，与 v2 一致。
 
 ## 注意
 
-- getter 名不要和方法名撞：路径第二段命中 getter 时会**优先**走 getter，`$get('user.profile')` 在存在同名 getter 时返回的是计算结果。
-- 注册表里的 getters 在 `$resetStore()` 之后**仍然保留**，但 state 已经清空，此时读 getter 会拿到 `undefined` 入参——重置后请重新 `$defineStore` 注册模块。
+- getter 名不要和 state 字段撞：`nx.$get('user.profile')` 在存在同名 getter 时返回的是计算结果（v2 行为，兼容层保留）。
+- getter 必须是纯函数：React StrictMode 下可能被算两次，副作用会重复。

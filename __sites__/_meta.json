@@ -6,5 +6,6 @@
   "actions",
   "watch",
   "use-hook",
-  "api"
+  "api",
+  "v3"
 ]

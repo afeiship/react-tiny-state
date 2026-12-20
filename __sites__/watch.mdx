@@ -5,9 +5,9 @@ import { WatchDemo } from './_demos/watch-demo';
 `watch` 是模块描述符里的一个映射：key 是**模块内相对路径**，value 是 `(newValue, oldValue) => void`。
 
 ```ts
-nx.$defineStore({
+const theme = defineStore({
   name: 'theme',
-  state: { primary: 'green', child: { n1: { a: 123 } } },
+  state: () => ({ primary: 'green', child: { n1: { a: 123 } } }),
   watch: {
     primary: (nv, ov) => console.log('primary', ov, '→', nv),
     'child.n1.a': (nv, ov) => console.log('nested', ov, '→', nv),
@@ -15,25 +15,30 @@ nx.$defineStore({
 });
 ```
 
-注册时 key 会被拼成 `theme.primary` / `theme.child.n1.a` 存进全局 watch 表，因此 `$set('theme.child.n1.a', 456)` 能精确命中嵌套监听。
-
 ## 触发规则
 
 | 场景 | 是否触发 |
 | --- | --- |
-| `$set` 后该路径的值变了 | 触发，参数是 `(newValue, oldValue)` |
-| `$set` 后值**深相等** | 不触发（`fast-deep-equal` 比对） |
-| 只改了同模块的其他字段 | 不触发 |
-| 直接 `state.x = 1` 绕过 `$set` | 不触发，也不会通知组件 |
+| 写入后该路径的值变了 | 触发，参数是 `(newValue, oldValue)` |
+| 写入后值**深相等**（如 `set({ child: { n1: { a: 123 } } })`） | 不触发 |
+| 只改了其它顶层 key | 不触发（先按变更的顶层 key 过滤，再深比较） |
+| 别的模块写入 | 不触发（watcher 挂在自己的 store 上） |
+| 直接改 `store.getState().x` | 不触发，也不会通知组件 |
 
-一次 `$set` 会在写之前把所有 watch 的旧值先读一遍，写完后逐条比对，所以不会出现 `oldValue` 拿到中间态的情况。
+一次写入序列中，watcher 在通知订阅者**之前**跑完，因此回调里读 `store.getState()` 拿到的已经是最终值。
+
+watcher 回调里再 `set` 是安全的：新写入进入队列，由同一个 drain 循环排空，不会递归爆栈，也不会丢通知。
 
 ## 在线示例
 
 <WatchDemo />
 
-## 生命周期与陷阱
+## 生命周期
 
-- watch 是**全局注册**的：组件卸载不会注销，只有 `nx.$resetStore()` 会清空 watch 表。
-- `$resetStore()` 清空 state 和 watch，但**不清空 getters / actions 注册表**；重置后想继续用某个模块，重新 `$defineStore({ name, ... })` 一次即可（重复注册会用初始值覆盖 state）。
-- watch 回调在 `$set` 的同步栈里执行，回调里再 `$set` 会造成递归调用，需要自己加守卫。
+- watcher 来自模块定义，`reset()` 不会重建也不会叠加。
+- 只有 `dispose()` 或同名 `defineStore` 替换时，旧 watcher 才会被清掉。
+- `$resetStore()`（兼容层）会 dispose 所有实例并清空注册表，需要重新注册。
+
+## 成本
+
+每次 flush 只遍历**本 store** 的 watcher，且先用「本次变更的顶层 key 集合」过滤；过滤通过后才用 `fast-deep-equal` 比对。结构共享让未触及子树的比较直接命中 `===`。大数组频繁写入的场景，建议 watch 到叶子路径，而不是整个数组。

@@ -1,3 +1,4 @@
+import { defineStore, useStore } from '@jswork/react-tiny-state';
 import { Stage, ValuePanel } from './stage';
 
 // 模拟一次网络请求：真实项目里换成 fetch 即可
@@ -13,34 +14,32 @@ function fetchUser(username: string): Promise<{ login: string; name: string; rep
   });
 }
 
-nx.$defineStore({
+const demoAsync = defineStore({
   name: 'demoAsync',
-  state: {
+  state: () => ({
     loading: false,
     error: '',
     user: null as null | { login: string; name: string; repos: number },
-  },
+  }),
   actions: {
-    async fetch(state: any, _getters: any, username: string) {
-      nx.$set('demoAsync.loading', true);
-      nx.$set('demoAsync.error', '');
+    async fetch(ctx: any, username: string) {
+      ctx.set({ loading: true, error: '' });
       try {
         const user = await fetchUser(username);
-        nx.$set('demoAsync.user', user);
+        ctx.set({ user });
       } catch (err) {
-        nx.$set('demoAsync.user', null);
-        nx.$set('demoAsync.error', (err as Error).message);
+        ctx.set({ user: null, error: (err as Error).message });
       } finally {
-        nx.$set('demoAsync.loading', false);
+        ctx.set({ loading: false });
       }
     },
   },
 });
 
 function ActionPanel() {
-  const loading = nx.$use('demoAsync.loading');
-  const error = nx.$use('demoAsync.error');
-  const user = nx.$use('demoAsync.user');
+  const loading = useStore(demoAsync, (s: any) => s.loading);
+  const error = useStore(demoAsync, (s: any) => s.error);
+  const user = useStore(demoAsync, (s: any) => s.user);
 
   return (
     <>
@@ -49,7 +48,7 @@ function ActionPanel() {
           type="button"
           className="demo-btn demo-btn--primary"
           disabled={loading}
-          onClick={() => nx.$call('demoAsync.fetch', 'afei')}
+          onClick={() => demoAsync.call('fetch', ['afei'])}
         >
           {loading ? '请求中…' : '$call → 拉取 afei'}
         </button>
@@ -57,7 +56,7 @@ function ActionPanel() {
           type="button"
           className="demo-btn"
           disabled={loading}
-          onClick={() => nx.$call('demoAsync.fetch', 'error')}
+          onClick={() => demoAsync.call('fetch', ['error'])}
         >
           模拟失败
         </button>
@@ -65,8 +64,7 @@ function ActionPanel() {
           type="button"
           className="demo-btn"
           onClick={() => {
-            nx.$set('demoAsync.user', null);
-            nx.$set('demoAsync.error', '');
+            demoAsync.set({ user: null, error: '' });
           }}
         >
           清空
@@ -94,8 +92,9 @@ export function ActionDemo() {
     <Stage label="action 与 $call">
       <ActionPanel />
       <div className="demo-hint">
-        action 的第一个参数是<b>模块自身的 state</b>，第二个是 getter 代理，<code>this</code> 也指向 state；
-        你在 action 里仍然用 <code>nx.$set</code> 写值，这样才不会绕开 watch 和订阅通知。
+        action 的第一个参数是 <code>ctx</code>：它的 <code>state</code> 是当前 state（写入后立刻能读到新值），
+        <code>set</code> / <code>setPath</code> 是唯一的写入口，这样才不会绕开 watch 和订阅通知。
+        同步段里的多次写入会合并成一次通知；<code>await</code> 之后的每次写入各自提交。
       </div>
     </Stage>
   );

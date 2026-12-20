@@ -2,36 +2,58 @@ import { RegisterDemo } from './_demos/register-demo';
 
 # 定义与注册模块
 
-`$defineStore` 只做一件事：把描述符交给注册表。传了 `name` 就**立刻注册**，不传就当成纯描述符返回，留给 `$registerStores` 批量注册。
+`defineStore` 只做三件事：校验、同名替换、把 store 注册进全局注册表。返回值是 store handle——后续所有读写都通过它，而不是路径字符串。
 
-## $defineStore
+## defineStore
 
 ```ts
-import '@jswork/react-tiny-state';
+import { defineStore } from '@jswork/react-tiny-state';
 
-// 形态一：descriptor 自带 name，调用即注册
-nx.$defineStore({
+export const theme = defineStore({
   name: 'theme',
-  state: { primary: 'green' },
+  state: () => ({ primary: 'green' }),
 });
 
-// 形态二：不写 name，由 $registerStores 在注册时推断
-export default nx.$defineStore({
-  state: { count: 0 },
+export const user = defineStore({
+  name: 'user',
+  state: () => ({ loading: false, profile: null }),
+  getters: { isLogin: (state) => !!state.profile },
+  actions: {
+    async profile(ctx, username: string) {
+      ctx.set({ loading: true });
+      try {
+        const res = await fetch(`https://api.github.com/users/${username}`).then((r) => r.json());
+        ctx.set({ profile: res });
+      } finally {
+        ctx.set({ loading: false });
+      }
+    },
+  },
 });
 ```
 
-`state` 可以是对象，也可以是函数（惰性求值，`$defineStore` 时才执行）。注册时会对 `state` 做一次 `structuredClone`，所以多个模块之间不会共享同一份引用。
+契约：
 
-## $registerStores
+| 项 | 要求 |
+| --- | --- |
+| `name` | 必填；同名重复调用 = 先 `dispose` 旧的再建新的（HMR 安全，watcher 不叠加） |
+| `state` | **必须是工厂函数**；`state: { ... }` 会直接抛错 |
+| 返回值 | store handle：`getState / get / set / setPath / call / subscribe / reset / dispose` |
+
+## $registerStores（兼容层）
+
+如果你沿用 v2 的「按文件路径自动注册」，仍然可以用 `nx.$registerStores`：
 
 ```ts
+import '@jswork/next';
+import '@jswork/react-tiny-state';
+
 export const stores = nx.$registerStores(
   import.meta.glob('./modules/**/*.ts', { eager: true, import: 'default' })
 );
 ```
 
-它接收「路径 → 描述符」的映射，对每个 key 解析模块名、注册、并把结果按模块名收集成对象返回。
+它接收「路径 → 描述符」的映射，对每个 key 解析模块名、注册、并把结果按模块名收集成对象返回。兼容层会自动把对象形态的 `state` 包一层工厂，旧式 action 签名（`(state, getters, ...args)`）也会被适配。
 
 ### 命名规则
 
@@ -43,18 +65,14 @@ export const stores = nx.$registerStores(
 | `./modules/member/account/index.ts` | `memberAccount` | 末尾 `/index` 会被剥掉 |
 | `/src/stores/modules/theme.ts` | `theme` | 兼容从项目根引用的绝对路径 |
 
-`descriptor.name` 优先级最高，写死名字就按你的来。
+`descriptor.name` 优先级最高，但注册时仍会统一 `camelize`，与 v2 一致。
 
 ## 在线示例
 
 <RegisterDemo />
 
-## watch 的注册时机
-
-`watch` 也在这时候注册：key 是**模块内的相对路径**，注册时会拼成 `模块名.相对路径` 存进全局 watch 表。所以 `watch: { 'child.n1.a': cb }` 实际监听的是 `模块名.child.n1.a`，直接 `$set('模块名.child.n1.a', ...)` 就能触发。
-
 ## 注意
 
-- 同一个 `name` 重复注册会**覆盖** state（重新 clone 一遍初始值），这正好可以用作「重置单个模块」。
-- `$registerStores` 返回的是 `{ 驼峰模块名: descriptor }`（key 与 state 里的模块名一致，可直接拿来当索引），和 `nx.$get()` 的 state 快照不是一回事：前者是定义，后者是数据。
-- 模块文件里 `import '@jswork/react-tiny-state'` 是一次副作用导入，同一个 bundle 里重复导入只会执行一次，多写不会有额外开销。
+- 同一个 `name` 重复 `defineStore` 会**替换**实例（旧实例的 listener / watcher 全部丢弃），这正好可以用作 HMR 与「重置单个模块」。
+- 需要「只重置数据、保留 watcher」时用 handle 上的 `reset(initial?)`，不要重新 `defineStore`。
+- 模块文件里 `import '@jswork/react-tiny-state'` 只是为了拿到 `defineStore` / `useStore`；不再有"导入即注册"的副作用契约。

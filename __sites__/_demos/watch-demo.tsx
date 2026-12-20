@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defineStore, useStore } from '@jswork/react-tiny-state';
 import { Stage } from './stage';
 
 type LogLine = { text: string; at: number };
@@ -13,9 +14,9 @@ function emit(text: string) {
   logBus.forEach((fn) => fn(line));
 }
 
-nx.$defineStore({
+const demoWatch = defineStore({
   name: 'demoWatch',
-  state: { primary: 'green', child: { n1: { a: 123 } } },
+  state: () => ({ primary: 'green', child: { n1: { a: 123 } } }),
   watch: {
     primary: (newValue: any, oldValue: any) => emit(`primary: ${oldValue} → ${newValue}`),
     'child.n1.a': (newValue: any, oldValue: any) => emit(`child.n1.a: ${oldValue} → ${newValue}`),
@@ -54,8 +55,8 @@ function LogPanel() {
 }
 
 function Controls() {
-  const primary = nx.$use('demoWatch.primary');
-  const a = nx.$use('demoWatch.child.n1.a');
+  const primary = useStore(demoWatch, (state: any) => state.primary);
+  const a = useStore(demoWatch, (state: any) => state.child.n1.a);
 
   return (
     <>
@@ -63,14 +64,14 @@ function Controls() {
         <button
           type="button"
           className="demo-btn demo-btn--primary"
-          onClick={() => nx.$set('demoWatch.primary', primary === 'green' ? 'red' : 'green')}
+          onClick={() => demoWatch.set({ primary: primary === 'green' ? 'red' : 'green' })}
         >
           切换 primary（现在是 {primary}）
         </button>
         <button
           type="button"
           className="demo-btn"
-          onClick={() => nx.$set('demoWatch.child.n1.a', a + 1)}
+          onClick={() => demoWatch.setPath('child.n1.a', a + 1)}
         >
           child.n1.a + 1（现在是 {a}）
         </button>
@@ -78,8 +79,8 @@ function Controls() {
           type="button"
           className="demo-btn"
           onClick={() =>
-            // 用 $get 现取当前值：拿渲染时的闭包变量会写回旧值，反而触发 watch
-            nx.$set('demoWatch.child.n1', { a: nx.$get('demoWatch.child.n1.a') })
+            // 现取当前值：拿渲染时的闭包变量会写回旧值，反而触发 watch
+            demoWatch.setPath('child.n1', { a: demoWatch.getState().child.n1.a })
           }
         >
           写一个深相等的对象
@@ -98,8 +99,9 @@ export function WatchDemo() {
       <Controls />
       <LogPanel />
       <div className="demo-hint">
-        watch 的 key 是模块内的相对路径（<code>'child.n1.a'</code>），注册时会拼上模块名；
-        scope 是全局的，组件卸载后 watch 仍然存在，只在 <code>$resetStore()</code> 时清空。
+        watch 的 key 是模块内的相对路径（<code>'child.n1.a'</code>），挂在模块定义上；
+        通知按 store 分发，并且先按变更的顶层 key 过滤再深比较，组件卸载不影响它，
+        只有 <code>dispose()</code> 才会清掉。
       </div>
     </Stage>
   );

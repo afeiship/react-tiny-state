@@ -1,51 +1,81 @@
 # API
 
-所有方法都挂在全局 `nx` 上（来自 `@jswork/next`），导入本包是一次副作用导入。
-
-## 全局方法
-
-| 方法 | 签名 | 说明 |
-| --- | --- | --- |
-| `nx.$defineStore` | `(descriptor, autoName?) => descriptor` | 定义模块；`descriptor.name` 或 `autoName` 存在时立即注册 |
-| `nx.$registerStores` | `(modules) => Record<string, descriptor>` | 批量注册 glob 映射，返回按模块名索引的描述符 |
-| `nx.$get` | `(path?, defaultValue?) => any` | 不传 path 返回整个 store；第二段命中 getter 时返回计算值 |
-| `nx.$set` | `(path, value) => void` | 写值，触发 watch 与订阅通知 |
-| `nx.$call` | `(path, ...args) => any` | 调 action，`path` 形如 `模块.方法` |
-| `nx.$use` | `(path, defaultValue?) => any` | React hook，订阅路径值 |
-| `nx.$resetStore` | `() => void` | 清空 state 与 watch 表，getters / actions 注册表保留 |
-
-## 模块描述符
+## 运行时导出
 
 ```ts
-type StoreModuleDef<S = any, G = any, A = any> = {
-  /** 模块名，优先级最高；不写则由 $registerStores 从路径推断 */
-  name?: string;
-  /** 初始 state，或返回初始 state 的函数（注册时 structuredClone） */
-  state: S | (() => S);
-  /** 计算属性：(modState) => any，不缓存 */
-  getters?: G;
-  /** 动作：(state, getters, ...args) => any，this 指向 state */
-  actions?: A;
-  /** 监听：相对路径 -> (newValue, oldValue) => void */
-  watch?: Record<string, Watcher>;
+import { defineStore, useStore, batch, dispatch, registry, Store } from '@jswork/react-tiny-state';
+```
+
+| 导出 | 签名 | 说明 |
+| --- | --- | --- |
+| `defineStore` | `(def) => Store` | 定义并注册 store；同名重复调用 = 替换 |
+| `useStore` | `(store, selector?, isEqual?) => T` | 组件内订阅，内部是 `useSyncExternalStoreWithSelector` |
+| `batch` | `<T>(fn: () => T) => T` | 跨 store 合并通知；只合并同步段 |
+| `dispatch` | `('mod.action', args[]) => any` | 跨模块调用 action |
+| `registry` | `Map<string, Store>` | 只读：测试清理、持久化枚举 |
+| `batch` / `Store` | — | `Store` 是 handle 的类，类型用途 |
+
+## store handle
+
+| 成员 | 签名 | 说明 |
+| --- | --- | --- |
+| `getState` | `() => S` | 稳定引用，可直接作 `getSnapshot` |
+| `get` | `(name) => any` | 读缓存 getter |
+| `set` | `(patch \| (prev) => patch) => void` | 顶层浅合并 |
+| `setPath` | `(path, value) => void` | 沿路径结构克隆；仅 plain object / Array |
+| `call` | `(name, args[]) => any` | 调 action；内部自动 batch；同步失败回滚 |
+| `subscribe` | `(l) => () => void` | 返回退订函数 |
+| `reset` | `(initial?) => void` | 恢复初值（可带水合数据），保留 watcher |
+| `dispose` | `() => void` | 清 listener / watcher 并移出注册表 |
+| `hasGetter` | `(name) => boolean` | 兼容层用 |
+
+## 模块定义
+
+```ts
+type StoreDef<S = any> = {
+  name: string;
+  state: () => S;
+  getters?: Record<string, (state: S, helper: GetterHelper) => any>;
+  actions?: Record<string, (ctx: ActionCtx<S>, ...args: any[]) => any>;
+  watch?: Record<string, (nv: any, ov: any) => void>;
 };
 
-type Watcher = (newValue: any, oldValue: any) => void;
-type ActionFn = (inState: any, inGetters: any, ...args: any[]) => Promise<any> | any;
-type GetterFn = (inState: any) => any;
+type GetterHelper = {
+  get(name: string): any;
+  of(mod: string): { state(): any; get(name: string): any };
+};
+
+type ActionCtx<S = any> = {
+  state: S;
+  getters: Record<string, any>;
+  set(patch: Partial<S> | ((prev: S) => Partial<S>)): void;
+  setPath(path: string, value: any): void;
+  call(path: string, ...args: any[]): any;
+};
 ```
 
-## 导出
+## 类型导出
 
 ```ts
-export type { StoreModuleDef, Watcher, ActionFn, GetterFn };
+export type { StoreDef, GetterHelper, ActionCtx, StoreHandle, Watcher };
+// 兼容层遗留（@deprecated）：StoreModuleDef、ActionFn、GetterFn
 ```
 
-只有类型导出，**没有运行时导出、没有默认导出**——所有能力都通过 `nx` 全局访问。
+## 兼容层（全局 nx）
+
+| 方法 | 语义 |
+| --- | --- |
+| `nx.$defineStore(descriptor, autoName?)` | 注册；名字统一 `camelize`；支持对象 state 与旧式 action 签名 |
+| `nx.$registerStores(modules)` | 批量注册 glob 映射，返回 `{ 驼峰模块名: descriptor }` |
+| `nx.$get(path?, dv?)` | 不传 path 返回各模块 state 的快照对象；第二段命中 getter 优先 |
+| `nx.$set(path, v)` | 两段以上走 `setPath`；一段走 `set`（**浅合并**，v2 是替换） |
+| `nx.$call(path, ...args)` | 旧式 action 走 live view 适配，新式 action 走 ctx |
+| `nx.$use(path, dv?)` | 订阅路径值；server snapshot 为真实 state |
+| `nx.$resetStore()` | dispose 所有实例并清空注册表（需重新注册） |
 
 ## 工具函数（未导出）
 
-`camelize` / `resolveModuleNameFromPath` 只在包内部用（`src/utils.ts`），没有从入口导出；需要同样的命名规则，直接把这两个函数抄进你的构建脚本。
+`camelize` / `resolveModuleNameFromPath` 只在包内部用（`src/utils.ts`），没有从入口导出。
 
 ## 产物
 
@@ -53,6 +83,6 @@ export type { StoreModuleDef, Watcher, ActionFn, GetterFn };
 | --- | --- |
 | `dist/index.mjs` | ESM |
 | `dist/index.cjs` | CJS（包是 `type: module`，所以必须 `.cjs` 后缀） |
-| `dist/index.d.ts` | 单文件声明（api-extractor 打包） |
+| `dist/index.d.ts` | 单文件声明（api-extractor 打包，尾部回填 `declare global`） |
 
 `react` / `react-dom` / `@jswork/next` 都不打进产物，由使用方提供。

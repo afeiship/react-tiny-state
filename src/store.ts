@@ -9,6 +9,20 @@ type GetterEntry = { value: any; version: number; deps: Map<Store, number> };
 
 export const registry = new Map<string, Store>();
 
+/**
+ * Registry-wide listeners. The compat `nx.$use` binds to a module name, not a
+ * store instance, so it needs to hear writes from whichever instance currently
+ * owns that name (HMR / re-registration replaces the instance).
+ */
+const globalListeners = new Set<Listener>();
+
+export function subscribeGlobal(l: Listener): () => void {
+  globalListeners.add(l);
+  return () => {
+    globalListeners.delete(l);
+  };
+}
+
 let batchDepth = 0;
 let flushing = false;
 const dirty = new Set<Store>();
@@ -113,12 +127,15 @@ export class Store<S extends object = any> {
       return hit.value;
     }
     const entry: GetterEntry = { value: undefined, version: this.version, deps: new Map() };
-    this.getterCache.set(name, entry);
     this.computingNames.add(name);
     const prev = this.computing;
     this.computing = entry;
     try {
       entry.value = (this.def.getters as any)?.[name]?.(this.state, this.helper());
+      this.getterCache.set(name, entry); // only a successful computation is cacheable
+    } catch (e) {
+      this.getterCache.delete(name); // a failed getter must not poison later reads
+      throw e;
     } finally {
       this.computing = prev;
       this.computingNames.delete(name);
@@ -165,7 +182,13 @@ export class Store<S extends object = any> {
         if (!keys.has(w.path[0])) continue;
         const ov = getIn(before, w.path);
         const nv = getIn(this.state, w.path);
-        if (!deepEqual(ov, nv)) w.cb(nv, ov);
+        if (!deepEqual(ov, nv)) {
+          try {
+            w.cb(nv, ov);
+          } catch {
+            // one broken watcher must not stall the rest of the drain loop
+          }
+        }
       }
     } finally {
       for (const l of [...this.listeners]) {
@@ -173,6 +196,13 @@ export class Store<S extends object = any> {
           l();
         } catch {
           // one broken listener must not starve the rest
+        }
+      }
+      for (const l of [...globalListeners]) {
+        try {
+          l();
+        } catch {
+          // same isolation for registry-wide listeners
         }
       }
     }
@@ -268,6 +298,13 @@ export class Store<S extends object = any> {
         l();
       } catch {
         // one broken listener must not starve the rest
+      }
+    }
+    for (const l of [...globalListeners]) {
+      try {
+        l();
+      } catch {
+        // same isolation for registry-wide listeners
       }
     }
   }

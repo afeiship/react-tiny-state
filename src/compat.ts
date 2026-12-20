@@ -1,5 +1,5 @@
 import '@jswork/next';
-import { dispatch, registry } from './store';
+import { dispatch, registry, subscribeGlobal } from './store';
 import { getIn } from './immutable';
 import { defineStore } from './define';
 import { useStore } from './react';
@@ -13,14 +13,11 @@ function wrapState(state: any): any {
   return typeof state === 'function' ? state : () => state;
 }
 
-function allSubscribe(l: () => void): () => void {
-  const offs = Array.from(registry.values()).map((s) => s.subscribe(l));
-  return () => offs.forEach((off) => off());
-}
-
 nx.$defineStore = function (desc: any, autoName?: string) {
-  const name = desc.name ?? autoName;
-  if (!name) return desc; // v2 parity: no name => not registered
+  const rawName = desc.name ?? autoName;
+  if (!rawName) return desc; // v2 parity: no name => not registered
+  // v2 camelized the module name at registration time; keep that contract.
+  const name = camelize(rawName);
   const def = { ...desc, name, state: wrapState(desc.state) };
   const store = defineStore(def);
   if (desc.actions) {
@@ -74,16 +71,22 @@ nx.$call = function (path: string, ...args: any[]) {
   return dispatch(path, args);
 };
 
+/**
+ * Compat `$use` subscribes at registry level on purpose: re-registration and
+ * `$resetStore` replace the Store instance, and a listener bound to the old
+ * instance would never fire again. The snapshot is always re-read from
+ * whatever instance currently owns the module name.
+ */
 nx.$use = function (path: string, dv?: any) {
   const mod = path.split('.')[0];
-  const store = registry.get(mod);
   const snap = () => {
+    const store = registry.get(mod);
     if (!store) return undefined;
     const rest = path.split('.').slice(1);
     const v = rest.length === 1 && store.hasGetter(rest[0]) ? store.get(rest[0]) : getIn(store.getState(), rest);
     return v === undefined ? dv : v;
   };
-  return useStore({ subscribe: store ? store.subscribe : allSubscribe, getState: snap });
+  return useStore({ subscribe: subscribeGlobal, getState: snap });
 };
 
 nx.$resetStore = function () {

@@ -39,7 +39,8 @@ const count = nx.$use('counter.count');
 const double = nx.$use('counter.double');
 ```
 
-- 路径带模块名时订阅该 store；模块不存在时退化为订阅全部注册的 store。
+- 兼容层 `$use` 订阅的是**注册表级**通知（而不是某一个 store 实例）：这样同名重定义 / `$resetStore()` 之后组件仍然跟着新实例更新。代价是任一 store 写入都会唤醒它一次，靠快照引用比较决定是否重渲染。
+- 想收窄到单个模块，用 `useStore(store, selector)` 的主 API。
 - 回退默认值（第二参）只在该路径为 `undefined` 时生效，与 `nx.get` 一致（`null` / `false` / `''` 原样返回）。
 - 它内部每次渲染都会构造 `{ subscribe, getState }` 对象，高频渲染时建议改用 `useStore`。
 

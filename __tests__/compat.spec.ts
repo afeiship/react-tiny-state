@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, test } from 'vitest';
 import '@jswork/next';
 import '../src/compat';
@@ -104,5 +105,20 @@ describe('compat.$resetStore', () => {
     fn.$resetStore();
     expect(registry.size).toBe(0);
     expect(fn.$get('z.n', 'none')).toBe('none');
+  });
+});
+
+describe('compat.$use rebinding', () => {
+  test('follows a redefined store instead of staying bound to the disposed one', () => {
+    fn.$defineStore({ state: { v: 'old' } }, 'rebind');
+    const { result } = renderHook(() => fn.$use('rebind.v'));
+    expect(result.current).toBe('old');
+
+    // 同名重定义 = 旧实例被 dispose、新实例注册（HMR / 测试隔离的常见链路）
+    act(() => {
+      fn.$defineStore({ state: { v: 'new' } }, 'rebind');
+      fn.$set('rebind.v', 'newer');
+    });
+    expect(result.current).toBe('newer');
   });
 });

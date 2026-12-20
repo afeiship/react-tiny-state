@@ -47,3 +47,28 @@ describe('getter cache', () => {
     expect(() => s.get('loop')).toThrow(/circular getter/);
   });
 });
+
+describe('getter failure handling', () => {
+  test('a getter that throws is not left cached as undefined', () => {
+    let boom = true;
+    const s = mk('g1', {
+      state: () => ({ n: 1 }),
+      getters: {
+        risky: (st: any) => {
+          if (boom) throw new Error('boom');
+          return st.n;
+        },
+      },
+    });
+    expect(() => s.get('risky')).toThrow('boom');
+    boom = false;
+    expect(s.get('risky')).toBe(1);
+  });
+
+  test('a circular getter throws on every read, not just the first', () => {
+    const s = mk('g2', { state: () => ({ n: 1 }), getters: { loop: (_st: any, h: any) => h.get('loop') } });
+    expect(() => s.get('loop')).toThrow(/circular getter/);
+    expect(() => s.get('loop')).toThrow(/circular getter/);
+    expect(() => s.get('loop')).toThrow(/circular getter/);
+  });
+});

@@ -125,3 +125,26 @@ describe('store.watch', () => {
     expect(log).toEqual([['a', 1], ['b', 10]]);
   });
 });
+
+describe('store.watch error isolation', () => {
+  test('a throwing watcher does not stall other stores queued in the same batch', () => {
+    const a = mk('w1a', {
+      state: () => ({ x: 0 }),
+      watch: {
+        x: () => {
+          throw new Error('watcher boom');
+        },
+      },
+    });
+    const otherCb = vi.fn();
+    const b = mk('w1b', { state: () => ({ y: 0 }), watch: { y: otherCb } });
+    const lb = vi.fn();
+    b.subscribe(lb);
+    batch(() => {
+      a.set({ x: 1 });
+      b.set({ y: 1 });
+    });
+    expect(otherCb).toHaveBeenCalledWith(1, 0);
+    expect(lb).toHaveBeenCalledTimes(1);
+  });
+});
